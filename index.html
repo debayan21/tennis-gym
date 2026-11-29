@@ -1161,20 +1161,26 @@ function icsFile(){
     "URL:https://debayan21.github.io/tennis-gym/#diet","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Sunday weigh-in","TRIGGER:PT0M","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n");
 }
 /* ---------- protein swap: chicken → sardines / anchovies (one per meal) ---------- */
-const PROT={ // per 100 g as eaten
-  chicken:{l:"Chicken",name:"chicken breast",note:"cooked",k:165,p:31,f:3.6},
-  sardine:{l:"Sardines",name:"sardines",note:"canned in olive oil, drained (or fresh, cooked)",k:208,p:24.6,f:11.5},
-  anchovy:{l:"Anchovies",name:"anchovies",note:"fresh, cooked (canned anchovies are very salty, so skip them on this plan)",k:175,p:26.7,f:6.4}
+const BATCH={raw:400, oil:10, yield:0.75}; // your batch: 400 g raw fish + 10 g oil + spices → ~300 g cooked
+const BREAST={k:165,p:31,f:3.6}; // the diet plan's meals are written with chicken breast; everything converts from it
+const PROT={ // per 100 g COOKED, before any added oil
+  chicken:{l:"Chicken thigh",name:"chicken thigh",k:179,p:24.8,f:8.2,yield:0.75},
+  sardine:{l:"Sardines",name:"sardines",k:185,p:27.5,f:8.4,yield:BATCH.yield,batch:true},
+  anchovy:{l:"Anchovies",name:"anchovies",k:175,p:27.2,f:6.4,yield:BATCH.yield,batch:true}
 };
-function mealView(m, prot){ // returns the meal with the chosen protein, same protein and calories, oil adjusted
+function mealView(m, prot){ // same protein as the plan's chicken breast; extra fat (+ batch oil for fish) comes off the added olive oil
   const cm=/([Cc])hicken breast (\d+) g cooked/.exec(m.what); if(!cm) return m;
-  const out={...m, swappable:true, prot:prot||"chicken"}; if(!prot || prot==="chicken") return out;
-  const P=PROT[prot], C=PROT.chicken, cg=+cm[2], oil=+((/olive oil (\d+) g/.exec(m.what)||[])[1]||0);
-  const fg=Math.round(cg*C.p/P.p/5)*5, cP=cg*C.p/100, cF=cg*C.f/100, cK=cg*C.k/100, fP=fg*P.p/100, fF=fg*P.f/100, fK=fg*P.k/100;
+  const key=prot||"chicken", P=PROT[key], C=BREAST, cg=+cm[2], oil=+((/olive oil (\d+) g/.exec(m.what)||[])[1]||0);
+  const out={...m, swappable:true, prot:key};
+  const fg=Math.round(cg*C.p/P.p/5)*5, raw=Math.round(fg/P.yield/5)*5, cookOil=P.batch?fg*BATCH.oil/(BATCH.raw*BATCH.yield):0;
+  const cP=cg*C.p/100, cF=cg*C.f/100, cK=cg*C.k/100, fP=fg*P.p/100, fF=fg*P.f/100+cookOil, fK=fg*P.k/100+9*cookOil;
   const newOil=Math.max(0, Math.round(oil-(fF-cF))), oilCut=oil-newOil;
-  out.what=m.what.replace(cm[0], `${cm[1]==='C'?P.name[0].toUpperCase()+P.name.slice(1):P.name} ${fg} g`).replace(/olive oil \d+ g/, `olive oil ${newOil} g`);
+  const nm=cm[1]==="C"?P.name[0].toUpperCase()+P.name.slice(1):P.name;
+  out.what=m.what.replace(cm[0], `${nm} ${fg} g cooked (≈${raw} g raw)`).replace(/olive oil \d+ g/, `olive oil ${newOil} g`);
   out.p=Math.round(m.p+fP-cP); out.f=Math.round(m.f+fF-cF-oilCut); out.k=Math.round(m.k+fK-cK-9*oilCut);
-  out.swapNote=`${P.l}: ${P.note}. Same protein as ${cg} g chicken; olive oil ${oil} → ${newOil} g to keep fat and calories level.`;
+  out.swapNote = P.batch
+    ? `Fresh ${P.name} from your batch (${BATCH.raw} g raw + ${BATCH.oil} g oil + spices ≈ ${Math.round(BATCH.raw*BATCH.yield)} g cooked); this portion carries ~${Math.round(cookOil*10)/10} g of that oil. Same protein as the plan; added olive oil ${oil} → ${newOil} g keeps fat and calories on plan.`
+    : `Thighs have more fat than the breast the plan was written for, so the portion is a bit bigger for the same protein and added olive oil goes ${oil} → ${newOil} g to keep fat and calories on plan.`;
   return out;
 }
 function dayMeals(type, rec){ const pr=(rec&&rec.prot)||{}; return DIET[type].meals.map(m=>mealView(m, pr[m.id])); }
