@@ -295,6 +295,8 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .trend .hit{fill:transparent;cursor:pointer}
 .trend .pt:hover .dt,.trend .pt:focus .dt{r:6}
 .whist{margin-top:14px}.whist summary{cursor:pointer;font-weight:600;color:var(--court)}
+.protseg{margin:6px 0 4px}
+.protseg button{font-size:12px;padding:3px 10px;border-width:1.5px}
 .celebrate{background:var(--court);color:#fff;border-radius:14px;padding:18px;margin-top:14px}
 .celebrate .k{font-size:13px;opacity:.85;text-transform:none}
 .celebrate h2{font-family:"Barlow Condensed",sans-serif;font-size:30px;margin:2px 0 8px;line-height:1}
@@ -1158,11 +1160,29 @@ function icsFile(){
     "SUMMARY:Sunday weigh-in ritual","DESCRIPTION:Fasted\\, after the bathroom: weight\\, body fat %\\, fat mass\\, lean mass\\, visceral fat\\, waist at the navel. Log it in Tennis Gym → Diet: https://debayan21.github.io/tennis-gym/#diet",
     "URL:https://debayan21.github.io/tennis-gym/#diet","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Sunday weigh-in","TRIGGER:PT0M","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n");
 }
+/* ---------- protein swap: chicken → sardines / anchovies (one per meal) ---------- */
+const PROT={ // per 100 g as eaten
+  chicken:{l:"Chicken",name:"chicken breast",note:"cooked",k:165,p:31,f:3.6},
+  sardine:{l:"Sardines",name:"sardines",note:"canned in olive oil, drained (or fresh, cooked)",k:208,p:24.6,f:11.5},
+  anchovy:{l:"Anchovies",name:"anchovies",note:"fresh, cooked (canned anchovies are very salty, so skip them on this plan)",k:175,p:26.7,f:6.4}
+};
+function mealView(m, prot){ // returns the meal with the chosen protein, same protein and calories, oil adjusted
+  const cm=/([Cc])hicken breast (\d+) g cooked/.exec(m.what); if(!cm) return m;
+  const out={...m, swappable:true, prot:prot||"chicken"}; if(!prot || prot==="chicken") return out;
+  const P=PROT[prot], C=PROT.chicken, cg=+cm[2], oil=+((/olive oil (\d+) g/.exec(m.what)||[])[1]||0);
+  const fg=Math.round(cg*C.p/P.p/5)*5, cP=cg*C.p/100, cF=cg*C.f/100, cK=cg*C.k/100, fP=fg*P.p/100, fF=fg*P.f/100, fK=fg*P.k/100;
+  const newOil=Math.max(0, Math.round(oil-(fF-cF))), oilCut=oil-newOil;
+  out.what=m.what.replace(cm[0], `${cm[1]==='C'?P.name[0].toUpperCase()+P.name.slice(1):P.name} ${fg} g`).replace(/olive oil \d+ g/, `olive oil ${newOil} g`);
+  out.p=Math.round(m.p+fP-cP); out.f=Math.round(m.f+fF-cF-oilCut); out.k=Math.round(m.k+fK-cK-9*oilCut);
+  out.swapNote=`${P.l}: ${P.note}. Same protein as ${cg} g chicken; olive oil ${oil} → ${newOil} g to keep fat and calories level.`;
+  return out;
+}
+function dayMeals(type, rec){ const pr=(rec&&rec.prot)||{}; return DIET[type].meals.map(m=>mealView(m, pr[m.id])); }
 function renderDiet(){
   const td=today(); if(!dietDate) dietDate=td;
   const d=dietDate, rec=dayRec(d)||{}, type=dayPlanType(d), plan=DIET[type], meals=rec.meals||{}, hab=rec.habits||{};
   const habits=HABITS[type==="fast"?"fast":"base"];
-  const eaten=plan.meals.filter(m=>meals[m.id]), tot=plan.meals.reduce((a,m)=>({k:a.k+m.k,p:a.p+m.p}),{k:0,p:0}), got=eaten.reduce((a,m)=>({k:a.k+m.k,p:a.p+m.p}),{k:0,p:0});
+  const pm=dayMeals(type, rec), eaten=pm.filter(m=>meals[m.id]), tot=pm.reduce((a,m)=>({k:a.k+m.k,p:a.p+m.p}),{k:0,p:0}), got=eaten.reduce((a,m)=>({k:a.k+m.k,p:a.p+m.p}),{k:0,p:0});
   const dn=parse(d).toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"});
   const isSun=parse(d).getDay()===0;
   // week strip (Mon–Sun)
@@ -1189,7 +1209,7 @@ function renderDiet(){
     <div class="kpis"><div class="kpi"><div class="big">${got.k.toLocaleString()}</div><div class="lbl">of ${tot.k.toLocaleString()} kcal</div></div><div class="kpi"><div class="big">${got.p}<span style="font-size:18px"> g</span></div><div class="lbl">of ${tot.p} g protein</div></div><div class="kpi"><div class="big">${eaten.length}/${plan.meals.length}</div><div class="lbl">Meals done</div></div></div>
     ${rec.locked?"":`<div class="csvbar">${eaten.length<plan.meals.length?`<button class="export" data-dall type="button">Mark all meals eaten</button>`:""}</div>`}
     <p class="daynote">${esc(plan.full)}. ${esc(plan.note)}</p>
-    ${plan.meals.map(m=>`<article class="ex ${meals[m.id]?"done":""}"><div class="code">${meals[m.id]?"✓":esc(m.id==="fa"?"F":m.name[0])}</div><h3 class="name">${esc(m.name)}</h3><div class="rx">${esc(m.what)}</div>${m.k?`<div class="stats"><span>${m.k} kcal</span><span class="k">P ${m.p} · C ${m.c} · F ${m.f} g</span></div>`:""}${rec.locked?`<div class="lastline">${meals[m.id]?(m.id==="fa"?"Fasted ✓":"Eaten ✓"):"Not eaten"}</div>`:`<button class="markdone ${meals[m.id]?"on":""}" data-meal="${m.id}">${meals[m.id]?(m.id==="fa"?"Fasted ✓ · Undo":"Eaten ✓ · Undo"):(m.id==="fa"?"Mark fast done":"Mark eaten")}</button>`}</article>`).join("")}
+    ${pm.map(m=>`<article class="ex ${meals[m.id]?"done":""}"><div class="code">${meals[m.id]?"✓":esc(m.id==="fa"?"F":m.name[0])}</div><h3 class="name">${esc(m.name)}</h3>${m.swappable?(rec.locked?`<div class="rx" style="margin-bottom:2px">Protein: <b>${esc(PROT[m.prot].l)}</b></div>`:`<div class="seg protseg" role="group" aria-label="Protein for ${esc(m.name)}">${Object.entries(PROT).map(([k,v])=>`<button type="button" data-prot="${m.id}:${k}" class="${m.prot===k?"on":""}">${esc(v.l)}</button>`).join("")}</div>`):""}<div class="rx">${esc(m.what)}</div>${m.swapNote?`<div class="was">${esc(m.swapNote)}</div>`:""}${m.k?`<div class="stats"><span>${m.k} kcal</span><span class="k">P ${m.p} · C ${m.c} · F ${m.f} g</span></div>`:""}${rec.locked?`<div class="lastline">${meals[m.id]?(m.id==="fa"?"Fasted ✓":"Eaten ✓"):"Not eaten"}</div>`:`<button class="markdone ${meals[m.id]?"on":""}" data-meal="${m.id}">${meals[m.id]?(m.id==="fa"?"Fasted ✓ · Undo":"Eaten ✓ · Undo"):(m.id==="fa"?"Mark fast done":"Mark eaten")}</button>`}</article>`).join("")}
   </section>
   <section class="block"><div class="bhead"><h2>Daily rules</h2><span class="bn">Tick what you hit</span></div>
     ${habits.map(([k,l])=>`<article class="ex ${hab[k]?"done":""}" style="padding-left:56px"><div class="code">${hab[k]?"✓":"•"}</div><h3 class="name" style="font-size:15px">${esc(l)}</h3>${rec.locked?`<div class="lastline">${hab[k]?"Done ✓":"Not done"}</div>`:`<button class="markdone ${hab[k]?"on":""}" data-habit="${k}">${hab[k]?"Done ✓ · Undo":"Mark done"}</button>`}</article>`).join("")}
@@ -1227,6 +1247,7 @@ async function dietClick(e){
   if(t.closest("[data-dall]")){ const r=dayRec(d)||{}; r.meals=r.meals||{}; DIET[dayPlanType(d)].meals.forEach(m=>r.meals[m.id]=true); await saveDay(d,r); renderDiet(); return true; }
   if(t.closest("[data-dclear]")){ if(!(await ask(`Delete the diet plan for ${fmtDate(d)}? This unlocks the plan, unticks all meals and daily rules and removes the note. The day goes back to auto.`,"Delete day plan","Keep"))) return true; logs[dkey(d)]=[]; try{ await store.save(dkey(d)); }catch(e){} renderDiet(); return true; }
   if((t.closest("[data-meal]")||t.closest("[data-habit]")||t.closest("[data-dall]")) && (dayRec(d)||{}).locked) return true;
+  const pv=t.closest("[data-prot]"); if(pv){ const r=dayRec(d)||{}; if(r.locked) return true; const [mid,k]=pv.dataset.prot.split(":"); r.prot=r.prot||{}; if(k==="chicken") delete r.prot[mid]; else r.prot[mid]=k; await saveDay(d,r); renderDiet(); return true; }
   const ml=t.closest("[data-meal]"); if(ml){ const r=dayRec(d)||{}; r.meals=r.meals||{}; r.meals[ml.dataset.meal]=!r.meals[ml.dataset.meal]; await saveDay(d,r); renderDiet(); return true; }
   const hb=t.closest("[data-habit]"); if(hb){ const r=dayRec(d)||{}; r.habits=r.habits||{}; r.habits[hb.dataset.habit]=!r.habits[hb.dataset.habit]; await saveDay(d,r); renderDiet(); return true; }
   const wd=t.closest("[data-wdel]"); if(wd){ if(!(await ask("Delete this weigh-in?","Delete"))) return true; logs.weighins=(logs.weighins||[]).filter(x=>x.t!==+wd.dataset.wdel); await store.save("weighins"); renderDiet(); return true; }
@@ -1238,7 +1259,7 @@ function activitiesOn(dIso){ const m=iso(monday(parse(dIso))), di=(parse(dIso).g
 function dietSummary(d){
   const r=dayRec(d); if(!r || (!Object.values(r.meals||{}).some(Boolean) && !Object.values(r.habits||{}).some(Boolean))) return null;
   const type=dayPlanType(d), pl=DIET[type], meals=r.meals||{}, hab=r.habits||{}, hs=HABITS[type==="fast"?"fast":"base"];
-  const eaten=pl.meals.filter(m=>meals[m.id]), tk=pl.meals.reduce((a,m)=>a+m.k,0), tp=pl.meals.reduce((a,m)=>a+m.p,0);
+  const pmx=dayMeals(type, r), eaten=pmx.filter(m=>meals[m.id]), tk=pmx.reduce((a,m)=>a+m.k,0), tp=pmx.reduce((a,m)=>a+m.p,0);
   const k=eaten.reduce((a,m)=>a+m.k,0), pr=eaten.reduce((a,m)=>a+m.p,0), md=eaten.length, mt=pl.meals.length, rd=hs.filter(([h])=>hab[h]).length, rt=hs.length;
   const score=(md/mt+rd/rt)/2, verdict=score>=0.9?"On plan":score>=0.6?"Mostly":"Off plan";
   return {type,label:pl.full,k,p:pr,tk,tp,md,mt,rd,rt,score,verdict,note:r.note};
