@@ -856,7 +856,7 @@ function renderStats(){
 
   // month calendar
   const sessions=logs.sessions||[];
-  if(!selDate) selDate=dates[dates.length-1]||today();
+  if(!selDate) selDate=today();
   if(!calMonth){ calMonth=parse(selDate); calMonth.setDate(1); }
   const y=calMonth.getFullYear(), mo=calMonth.getMonth(), gStart=monday(new Date(y,mo,1));
   let grid=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="dow">${d}</div>`).join("");
@@ -1445,7 +1445,12 @@ function rerenderItem(id){
   const el=document.getElementById("ex-"+id); if(!el){ render(); return; }
   const tmp=document.createElement("div"); tmp.innerHTML=itemHTML(findItem(id)); el.replaceWith(tmp.firstElementChild);
 }
-window.addEventListener("hashchange",()=>{ render(); window.scrollTo(0,0); });
+function resetToToday(which){ // every tab opens on the current period
+  if(!which||which==="week"){ weekStart=null; renderWeek.scrolled=false; }
+  if(!which||which==="diet") dietDate=null;
+  if(!which||which==="stats"){ statsWeek=null; selDate=null; calMonth=null; }
+}
+window.addEventListener("hashchange",()=>{ const h=location.hash.slice(1); resetToToday(h===""||h==="week"?"week":h==="diet"?"diet":h==="stats"?"stats":"none"); render(); window.scrollTo(0,0); });
 
 render();
 initStore().then(()=>{
@@ -1477,7 +1482,12 @@ document.getElementById("signoutBtn").onclick=async()=>{
   location.reload();
 };
 window.addEventListener("online",()=>flush());
-document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") flush(); });
+let hiddenAt=0;
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden"){ hiddenAt=Date.now(); return; }
+  flush();
+  if(hiddenAt && Date.now()-hiddenAt>10*60*1000 && !inSession()){ resetToToday(); render(); window.scrollTo(0,0); }
+});
 if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});
 </script>
 </body>
