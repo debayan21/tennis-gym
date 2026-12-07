@@ -266,6 +266,7 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .lastv{color:var(--muted);font-weight:400}
 .wh{font-family:"Barlow Condensed",sans-serif;font-size:20px;margin:18px 0 6px}
 .tablewrap{overflow-x:auto;margin:0 -4px}
+.dtag{display:inline-block;font-size:13px;color:var(--muted);text-decoration:none;margin:0 0 6px}
 .wtab{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 .wtab th,.wtab td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;vertical-align:top}
 .wtab td:last-child{white-space:normal;line-height:1.2}
@@ -995,6 +996,8 @@ function rowsFor(m,di,dateIso){
   // strength logged on a day with no planned strength slot
   if(g.length && !WEEK[di].items.some(it=>it.k==="gym")) rows.unshift({key:di+"-gymlog", k:"gym", name:"Strength: "+g.map(x=>FOCUS[x]).join(" + "), sub:"Logged in the app", open:g[0], auto:true, done:true, extra:true, delGym:dateIso});
   (r.extra[di]||[]).forEach((a,ix)=>{ const A=ACTS[a]; if(!A) return; if(A.k==="gym" && g.includes(A.day)) return; rows.push({key:di+"-x"+ix, k:A.k, name:A.name, open:A.day||null, done:!!r.done[di+"-x"+ix], extra:true, rm:ix}); });
+  // you trained on a planned rest day: the rest slot no longer applies
+  if(rows.some(x=>x.done && ["gym","tennis","run","serve","ladder"].includes(x.k))) return rows.filter(x=>x.k!=="rest");
   return rows;
 }
 function renderWeek(){
@@ -1009,7 +1012,7 @@ function renderWeek(){
     const add=`<div class="wadd"><button class="wcsv" data-wcsv="${k}" type="button">⤒ Upload workout CSV</button><select data-wadd="${di}" aria-label="Add an activity to ${esc(dt.toLocaleDateString(undefined,{weekday:"long"}))}"><option value="">+ Add what you did</option>${Object.entries(ACTS).map(([id,A])=>`<option value="${id}">${esc(A.name)}</option>`).join("")}</select></div>`;
     const skipped=WEEK[di].items.filter(it=>(weekRec(m).skip||{})[di+"-"+it.id]);
     const skipHtml=skipped.length?`<p class="rx" style="margin:6px 0 0">Skipped: ${skipped.map(it=>`${esc(it.name)} <button class="mini" style="background:none;border:0;cursor:pointer;padding:0;color:var(--court);text-decoration:underline" data-wunskip="${di}-${it.id}">undo</button>`).join(" · ")}</p>`:"";
-    return `<article class="card wday ${isT?"istoday":""}"><div class="calhead"><b>${dt.toLocaleDateString(undefined,{weekday:"long"})} <span class="k" style="font-family:Barlow,sans-serif;font-size:14px;font-weight:500">${dt.toLocaleDateString(undefined,{day:"numeric",month:"short"})}${isT?" · today":""}</span></b><span class="k">${rows.filter(x=>x.done).length}/${rows.length}</span></div>${w.note?`<p class="sum" style="margin:0 0 6px;color:var(--muted);font-size:14px">${esc(w.note)}</p>`:""}${html}${skipHtml}${add}</article>`;
+    return `<article class="card wday ${isT?"istoday":""}"><div class="calhead"><b>${dt.toLocaleDateString(undefined,{weekday:"long"})} <span class="k" style="font-family:Barlow,sans-serif;font-size:14px;font-weight:500">${dt.toLocaleDateString(undefined,{day:"numeric",month:"short"})}${isT?" · today":""}</span></b><span class="k">${rows.filter(x=>x.done).length}/${rows.length}</span></div>${(()=>{ const t=dayPlanType(k), r=dayRec(k), kc=dayMeals(t, r||{}, k).reduce((a,x)=>a+x.k,0); return `<a class="dtag" href="#diet" data-dgo="${k}"><span class="chip">${esc(DIET[t].label)} plan</span>${kc.toLocaleString()} kcal${r&&r.locked?" · submitted":""}</a>`; })()}${w.note?`<p class="sum" style="margin:0 0 6px;color:var(--muted);font-size:14px">${esc(w.note)}</p>`:""}${html}${skipHtml}${add}</article>`;
   }).join("");
   const end=new Date(mon); end.setDate(mon.getDate()+6);
   main.innerHTML=`<div class="sesshead"><h2>This week</h2><div class="datectl"><button data-wnav="-1" aria-label="Previous week">‹</button><b style="font-size:16px">${esc(fmtDate(m))} – ${esc(fmtDate(iso(end)))}</b><button data-wnav="1" aria-label="Next week">›</button></div></div>
@@ -1078,7 +1081,8 @@ const HABITS = {
 };
 const WEIGH_FIELDS=[["kg","Weight","kg"],["bf","Body fat","%"],["fm","Fat mass","kg"],["lm","Lean mass","kg"],["vf","Visceral fat",""],["waist","Waist (navel)","cm"]];
 const START={d:"2026-11-25",kg:71.5,bf:24.2,fm:17.3,lm:54.2,vf:11,t:1}, GOAL={kg:68,bf:20,lm:54};
-let dietDate=null;
+let dietDate=null, dietGo=null; // dietGo: a date picked from a Week-tab diet tag
+document.addEventListener("click",e=>{ const g=e.target.closest&&e.target.closest("[data-dgo]"); if(g) dietGo=g.dataset.dgo; },true);
 const dkey=d=>"diet-"+d;
 function dayRec(d){ return ((logs[dkey(d)]||[])[0]) || null; }
 function planKinds(d){ // everything on that day's Week card that isn't skipped: planned, added, logged
@@ -1091,7 +1095,7 @@ function autoType(d){ const ks=planKinds(d);
   return "fast"; }                                 // nothing big on: rest day = the 18-hour fast
 function autoWhy(d){ const ks=[...planKinds(d)].filter(k=>["gym","tennis","serve"].includes(k)); const done=new Set([...gymLogged(d).length?["gym"]:[],...activitiesOn(d).map(a=>a.k)]);
   return ks.length?ks.map(k=>({gym:"strength",tennis:"tennis",serve:"serve practice"}[k]+(done.has(k)?" (done)":" (planned)"))).join(" + "):"no strength or tennis on the Week tab"; }
-function dayPlanType(d){ const r=dayRec(d)||{}; if(r.locked && DIET[r.type]) return r.type; if(r.manual && DIET[r.manual]) return r.manual; return autoType(d); }
+function dayPlanType(d){ const r=dayRec(d)||{}; if(r.manual && DIET[r.manual]) return r.manual; return autoType(d); } // submitting locks the ticks, never the plan
 const defaultType = dayPlanType;
 async function saveDay(d,rec){ rec.u=Date.now(); rec.d=d; logs[dkey(d)]=[rec]; try{ await store.save(dkey(d)); }catch(e){} }
 function weighIns(){ return [START, ...(logs.weighins||[])].sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.t-b.t); }
@@ -1104,9 +1108,9 @@ function weighAdvice(w){
   const days=(parse(a.d)-parse(b.d))/864e5, rate=(b.kg-a.kg)/days*7;
   const msgs=[`Pace since ${fmtDate(b.d)}: ${rate>=0?"−":"+"}${fmt1(Math.abs(rate))} kg/week (target 0.4–0.5).`];
   const c=[...real].reverse().find(x=>(parse(a.d)-parse(x.d))/864e5>=12);
-  if(rate>0.55) msgs.push("Losing faster than 0.5 kg/week: add 20 g oats.");
-  else if(c && c.kg-a.kg<=0.1) msgs.push("Stalled for 2 weeks: drop 10 g oil from dinner.");
-  else msgs.push("On track. Keep the plan as is.");
+  const st=adjustments(), lastSt=st.length?st[st.length-1]:null;
+  if(lastSt && lastSt.d===[...real].reverse().find(x=>iso(monday(parse(x.d)))===iso(monday(parse(a.d)))).d) msgs.push(`Plan updated from ${fmtDate(lastSt.d)} (${lastSt.why}).`);
+  else msgs.push("On track. Plan unchanged this week.");
   msgs.push("Strength down 2 weeks in a row? Add ~150 kcal of carbs at breakfast.");
   return msgs.join(" ");
 }
@@ -1183,12 +1187,65 @@ function mealView(m, prot){ // same protein as the plan's chicken breast; extra 
   out.swapNote = `${key==="chicken"?"Thighs have more fat than the breast the plan was written for, so the portion is a bit bigger for the same protein. ":""}From your batch (${B.raw} g raw + ${key==="chicken"?"10–15":B.oil} g oil${key==="chicken"?"":" + spices"} ≈ ${Math.round(B.raw*B.yield)} g cooked), this portion carries ~${Math.round(cookOil*10)/10} g of that oil. Added olive oil ${oil} → ${newOil} g keeps fat and calories on plan.`;
   return out;
 }
-function dayMeals(type, rec){ const pr=(rec&&rec.prot)||{}; return DIET[type].meals.map(m=>mealView(m, pr[m.id])); }
+/* ---------- weight-driven adjustments ----------
+   One weekly check (the last weigh-in of each Mon–Sun week), same rules as the advice line:
+   losing > 0.55 kg/week → +20 g oats · no drop over 12+ days → −10 g oil at dinner.
+   Changes stack and apply from the weigh-in date forward; earlier days keep the plan they had. */
+const ADJ={from:"2026-12-07", fast:0.55, stallDays:12, stallKg:0.1, oatsStep:20, oilStep:10, oatsMax:40, oilMin:5};
+function adjustments(){
+  const real=weighIns().filter(x=>x.kg!=null), byWeek={};
+  real.forEach(x=>{ byWeek[iso(monday(parse(x.d)))]=x; });
+  let oats=0, oil=0; const steps=[];
+  Object.keys(byWeek).sort().forEach(wk=>{ const a=byWeek[wk];
+    const b=[...real].reverse().find(x=>x.d<a.d && (parse(a.d)-parse(x.d))/864e5>=5); if(!b) return;
+    const rate=(b.kg-a.kg)/((parse(a.d)-parse(b.d))/864e5)*7;
+    const c=[...real].reverse().find(x=>x.d<a.d && (parse(a.d)-parse(x.d))/864e5>=ADJ.stallDays);
+    if(rate>ADJ.fast && oats<ADJ.oatsMax){ oats+=ADJ.oatsStep; steps.push({d:a.d, oats, oil, why:`losing ${fmt1(rate)} kg/week: +${ADJ.oatsStep} g oats`}); }
+    else if(rate<=ADJ.fast && c && c.kg-a.kg<=ADJ.stallKg){ oil-=ADJ.oilStep; steps.push({d:a.d, oats, oil, why:`no drop since ${fmtDate(c.d)}: −${ADJ.oilStep} g oil at dinner`}); }
+  });
+  return steps;
+}
+function adjFor(d){ if(d<ADJ.from) return {oats:0,oil:0}; const st=adjustments().filter(x=>x.d<=d); return st.length?st[st.length-1]:{oats:0,oil:0}; }
+const PER_G={oats:{k:3.89,p:0.13,c:0.66,f:0.07}, pasta:{k:3.55,p:0.12,c:0.72,f:0.02}, oil:{k:9,p:0,c:0,f:1}};
+function bump(m, re, dg, per, fmt){ const mm=re.exec(m.what); if(!mm||!dg) return m;
+  const from=+mm[1], to=Math.max(fmt.min||0, from+dg), x=to-from; if(!x) return m;
+  return {...m, what:m.what.replace(mm[0], fmt.txt(to)), k:Math.round(m.k+x*per.k), p:Math.round(m.p+x*per.p), c:Math.round((m.c||0)+x*per.c), f:Math.round(m.f+x*per.f), adj:(m.adj?m.adj+" · ":"")+fmt.note(from,to)}; }
+function applyAdj(meals, a){
+  if(!a.oats && !a.oil) return meals;
+  const hasOats=meals.some(m=>/Oats \d+ g/.test(m.what));
+  return meals.map(m=>{
+    if(a.oats && hasOats) m=bump(m, /Oats (\d+) g/, a.oats, PER_G.oats, {txt:g=>`Oats ${g} g`, note:(f,t)=>`oats ${f} → ${t} g`});
+    // no oats on a fast day: same carbs go on the 1 pm pasta instead
+    if(a.oats && !hasOats && m.id==="lu") m=bump(m, /pasta (\d+) g dry \(~\d+ g cooked\)/, Math.round(a.oats*PER_G.oats.k/PER_G.pasta.k/5)*5, PER_G.pasta, {txt:g=>`pasta ${g} g dry (~${Math.round(g*2.3/5)*5} g cooked)`, note:(f,t)=>`pasta ${f} → ${t} g dry`});
+    if(a.oil && m.id==="di") m=bump(m, /olive oil (\d+) g/, a.oil, PER_G.oil, {min:ADJ.oilMin, txt:g=>`olive oil ${g} g`, note:(f,t)=>`oil ${f} → ${t} g`});
+    return m; }).map((m,_,all)=>{
+    // dinner oil already near its floor (e.g. after a thigh/fish swap): take the rest of the cut off lunch pasta
+    if(!a.oil || m.id!=="lu") return m;
+    const di=all.find(x=>x.id==="di"), mm=di&&/oil (\d+) → (\d+) g/.exec(di.adj||""), cut=mm?(+mm[1]-+mm[2]):0, left=(-a.oil)-cut;
+    if(left<=0) return m;
+    return bump(m, /pasta (\d+) g dry \(~\d+ g cooked\)/, -Math.round(left*PER_G.oil.k/PER_G.pasta.k/5)*5, PER_G.pasta, {min:30, txt:g=>`pasta ${g} g dry (~${Math.round(g*2.3/5)*5} g cooked)`, note:(f,t)=>`pasta ${f} → ${t} g dry (rest of the oil cut)`}); });
+}
+function planQty(meals){ const sum=re=>meals.reduce((a,m)=>a+[...m.what.matchAll(re)].reduce((b,x)=>b+(+x[1]),0),0);
+  return {k:meals.reduce((a,m)=>a+m.k,0), p:meals.reduce((a,m)=>a+m.p,0), oats:sum(/Oats (\d+) g/g), pasta:sum(/pasta (\d+) g dry/g), oil:sum(/olive oil (\d+) g/g)}; }
+function planCard(d){ // base plan per day type vs what it is now after weigh-in changes
+  const types=Object.keys(DIET), a=adjFor(d);
+  const rows=[["k","Calories","kcal"],["p","Protein","g"],["oats","Oats","g"],["pasta","Pasta (dry)","g"],["oil","Olive oil","g"]];
+  const q=types.map(t=>{ const base=DIET[t].meals.map(m=>mealView(m)); return {b:planQty(base), n:planQty(applyAdj(base,a))}; });
+  const cell=(x,k)=>{ const b=x.b[k], n=x.n[k]; if(!b && !n) return `<span class="k">–</span>`; return b===n?`${n.toLocaleString()}`:`<span class="k">${b.toLocaleString()} →</span> <b>${n.toLocaleString()}</b>`; };
+  const st=adjustments();
+  const reason=(a.oats||a.oil)?`Changed by your weigh-ins: ${[a.oats?`+${a.oats} g oats (pasta on fast days)`:"", a.oil?`${a.oil} g dinner oil`:""].filter(Boolean).join(", ")}.`:"No changes yet: this is the base plan. It updates after a Sunday weigh-in if you’re losing faster than 0.55 kg/week or stall for 12+ days.";
+  const hist=st.length?`<details class="whist"><summary>Plan changes (${st.length})</summary><ul class="rows">${[...st].reverse().map(x=>`<li><span class="m">${esc(fmtDate(x.d<ADJ.from?ADJ.from:x.d))}</span><span class="r">${esc(x.why)}${x.d<ADJ.from?` <span class="k">(weigh-in ${esc(fmtDate(x.d))})</span>`:""}</span></li>`).join("")}</ul></details>`:"";
+  return `<h3 class="wh">Plan as of ${esc(fmtDate(d))}</h3><p class="sum">${esc(reason)}</p>
+    <div class="tablewrap"><table class="wtab"><thead><tr><th></th>${types.map(t=>`<th>${esc(DIET[t].label)}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(([k,l,u])=>`<tr><th>${esc(l)} <span class="k">${u}</span></th>${q.map(x=>`<td>${cell(x,k)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <p class="k" style="font-size:12px;margin:6px 0 0">Per full day, with chicken thigh. Fish swaps change the oil but keep protein the same.</p>${hist}`;
+}
+function dayMeals(type, rec, d){ const pr=(rec&&rec.prot)||{}; return applyAdj(DIET[type].meals.map(m=>mealView(m, pr[m.id])), adjFor(d||(rec&&rec.d)||today())); }
 function renderDiet(){
   const td=today(); if(!dietDate) dietDate=td;
   const d=dietDate, rec=dayRec(d)||{}, type=dayPlanType(d), plan=DIET[type], meals=rec.meals||{}, hab=rec.habits||{};
   const habits=HABITS[type==="fast"?"fast":"base"];
-  const pm=dayMeals(type, rec), eaten=pm.filter(m=>meals[m.id]), tot=pm.reduce((a,m)=>({k:a.k+m.k,p:a.p+m.p}),{k:0,p:0}), got=eaten.reduce((a,m)=>({k:a.k+m.k,p:a.p+m.p}),{k:0,p:0});
+  const pm=dayMeals(type, rec, d), eaten=pm.filter(m=>meals[m.id]), tot=pm.reduce((a,m)=>({k:a.k+m.k,p:a.p+m.p}),{k:0,p:0}), got=eaten.reduce((a,m)=>({k:a.k+m.k,p:a.p+m.p}),{k:0,p:0});
   const dn=parse(d).toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"});
   const isSun=parse(d).getDay()===0;
   // week strip (Mon–Sun)
@@ -1208,14 +1265,15 @@ function renderDiet(){
   <section class="block"><div class="bhead"><h2>${esc(dn)}</h2><span class="bn">One diet plan per day</span></div>
     <div class="card planbox ${rec.locked?"locked":""}">
       <div class="plantitle"><span class="k">${rec.locked?"Submitted plan":rec.manual?"Your pick":"Auto plan"}</span><b>${esc(plan.full)}</b><span class="k">${tot.k.toLocaleString()} kcal · P ${tot.p} g</span></div>
-      <p class="sum">${rec.locked?(autoType(d)!==type?`This day now shows ${esc(autoWhy(d))}, which would suggest the ${esc(DIET[autoType(d)].full.toLowerCase())}. Your submitted plan stays; delete it to switch.`:"Locked for this day. Delete the day plan to change it."):rec.manual?"You picked this plan; it won’t change on its own. Tap Auto to let it follow your workouts.":`Picked from ${esc(autoWhy(d))}. It updates as you log workouts until you submit it.`}</p>
+      ${(()=>{ const a=adjFor(d); if(!a.oats&&!a.oil) return ""; const parts=[a.oats?`+${a.oats} g oats`:"", a.oil?`${a.oil} g dinner oil`:""].filter(Boolean).join(", "); return `<p class="sum" style="margin:4px 0 0"><span class="chip">Adjusted</span>${esc(parts)} since ${esc(fmtDate(a.d))}, from your weigh-ins.</p>`; })()}
+      <p class="sum">${rec.locked?`Submitted: meals are locked. The plan follows what you logged (${esc(autoWhy(d))}).`:rec.manual?"You picked this plan; it won’t change on its own. Tap Auto to let it follow your workouts.":`Picked from ${esc(autoWhy(d))}. It updates as you log workouts until you submit it.`}</p>
       ${rec.locked?"":`<div class="seg"><button data-dtype="auto" class="${rec.manual?"":"on"}">Auto</button>${Object.entries(DIET).map(([k,v])=>`<button data-dtype="${k}" class="${rec.manual===k?"on":""}">${esc(v.label)}</button>`).join("")}</div>`}
 
     </div>
     <div class="kpis"><div class="kpi"><div class="big">${got.k.toLocaleString()}</div><div class="lbl">of ${tot.k.toLocaleString()} kcal</div></div><div class="kpi"><div class="big">${got.p}<span style="font-size:18px"> g</span></div><div class="lbl">of ${tot.p} g protein</div></div><div class="kpi"><div class="big">${eaten.length}/${plan.meals.length}</div><div class="lbl">Meals done</div></div></div>
     ${rec.locked?"":`<div class="csvbar">${eaten.length<plan.meals.length?`<button class="export" data-dall type="button">Mark all meals eaten</button>`:""}</div>`}
     <p class="daynote">${esc(plan.full)}. ${esc(plan.note)}</p>
-    ${pm.map(m=>`<article class="ex ${meals[m.id]?"done":""}"><div class="code">${meals[m.id]?"✓":esc(m.id==="fa"?"F":m.name[0])}</div><h3 class="name">${esc(m.name)}</h3>${m.swappable?(rec.locked?`<div class="rx" style="margin-bottom:2px">Protein: <b>${esc(PROT[m.prot].l)}</b></div>`:`<div class="seg protseg" role="group" aria-label="Protein for ${esc(m.name)}">${Object.entries(PROT).map(([k,v])=>`<button type="button" data-prot="${m.id}:${k}" class="${m.prot===k?"on":""}">${esc(v.l)}</button>`).join("")}</div>`):""}<div class="rx">${esc(m.what)}</div>${m.swapNote?`<div class="was">${esc(m.swapNote)}</div>`:""}${m.k?`<div class="stats"><span>${m.k} kcal</span><span class="k">P ${m.p} · C ${m.c} · F ${m.f} g</span></div>`:""}${rec.locked?`<div class="lastline">${meals[m.id]?(m.id==="fa"?"Fasted ✓":"Eaten ✓"):"Not eaten"}</div>`:`<button class="markdone ${meals[m.id]?"on":""}" data-meal="${m.id}">${meals[m.id]?(m.id==="fa"?"Fasted ✓ · Undo":"Eaten ✓ · Undo"):(m.id==="fa"?"Mark fast done":"Mark eaten")}</button>`}</article>`).join("")}
+    ${pm.map(m=>`<article class="ex ${meals[m.id]?"done":""}"><div class="code">${meals[m.id]?"✓":esc(m.id==="fa"?"F":m.name[0])}</div><h3 class="name">${esc(m.name)}</h3>${m.swappable?(rec.locked?`<div class="rx" style="margin-bottom:2px">Protein: <b>${esc(PROT[m.prot].l)}</b></div>`:`<div class="seg protseg" role="group" aria-label="Protein for ${esc(m.name)}">${Object.entries(PROT).map(([k,v])=>`<button type="button" data-prot="${m.id}:${k}" class="${m.prot===k?"on":""}">${esc(v.l)}</button>`).join("")}</div>`):""}<div class="rx">${esc(m.what)}</div>${m.adj?`<div class="was"><b>Adjusted from weigh-ins:</b> ${esc(m.adj)}</div>`:""}${m.swapNote?`<div class="was">${esc(m.swapNote)}</div>`:""}${m.k?`<div class="stats"><span>${m.k} kcal</span><span class="k">P ${m.p} · C ${m.c} · F ${m.f} g</span></div>`:""}${rec.locked?`<div class="lastline">${meals[m.id]?(m.id==="fa"?"Fasted ✓":"Eaten ✓"):"Not eaten"}</div>`:`<button class="markdone ${meals[m.id]?"on":""}" data-meal="${m.id}">${meals[m.id]?(m.id==="fa"?"Fasted ✓ · Undo":"Eaten ✓ · Undo"):(m.id==="fa"?"Mark fast done":"Mark eaten")}</button>`}</article>`).join("")}
   </section>
   <section class="block"><div class="bhead"><h2>Daily rules</h2><span class="bn">Tick what you hit</span></div>
     ${habits.map(([k,l])=>`<article class="ex ${hab[k]?"done":""}" style="padding-left:56px"><div class="code">${hab[k]?"✓":"•"}</div><h3 class="name" style="font-size:15px">${esc(l)}</h3>${rec.locked?`<div class="lastline">${hab[k]?"Done ✓":"Not done"}</div>`:`<button class="markdone ${hab[k]?"on":""}" data-habit="${k}">${hab[k]?"Done ✓ · Undo":"Mark done"}</button>`}</article>`).join("")}
@@ -1229,6 +1287,7 @@ function renderDiet(){
       <p class="sum">${doneThisWeek?"✓ Done this week.":(parse(td).getDay()===0?"It’s Sunday: weigh in now, fasted, after the bathroom.":"Next weigh-in: Sunday morning.")} ${toGo!=null?`<b>${toGo>0?toGo+" kg to go":"Goal reached"}</b> to ${GOAL.kg} kg.`:""}</p>
       <form data-wform><div class="fields wf"><label class="wdate">Date<input name="d" type="date" value="${esc(td)}"></label>${wfields}</div><div class="csvbar" style="margin-top:12px"><button class="save" type="submit" style="margin:0">Save weigh-in</button>${last?`<button class="export" type="button" data-wcopy style="margin:0">Copy last values</button>`:""}</div><span class="msg" role="status"></span></form>
 
+      ${planCard(d)}
       ${wprog}
       <details class="whist"><summary>All weigh-ins (${w.length})</summary><ul class="rows">${wrows}</ul></details>
       <div class="csvbar" style="margin-top:12px"><a class="export gcal" href="${gcalLink()}" target="_blank" rel="noopener">Add weekly reminder to Google Calendar</a></div>
@@ -1265,7 +1324,7 @@ function activitiesOn(dIso){ const m=iso(monday(parse(dIso))), di=(parse(dIso).g
 function dietSummary(d){
   const r=dayRec(d); if(!r || (!Object.values(r.meals||{}).some(Boolean) && !Object.values(r.habits||{}).some(Boolean))) return null;
   const type=dayPlanType(d), pl=DIET[type], meals=r.meals||{}, hab=r.habits||{}, hs=HABITS[type==="fast"?"fast":"base"];
-  const pmx=dayMeals(type, r), eaten=pmx.filter(m=>meals[m.id]), tk=pmx.reduce((a,m)=>a+m.k,0), tp=pmx.reduce((a,m)=>a+m.p,0);
+  const pmx=dayMeals(type, r, d), eaten=pmx.filter(m=>meals[m.id]), tk=pmx.reduce((a,m)=>a+m.k,0), tp=pmx.reduce((a,m)=>a+m.p,0);
   const k=eaten.reduce((a,m)=>a+m.k,0), pr=eaten.reduce((a,m)=>a+m.p,0), md=eaten.length, mt=pl.meals.length, rd=hs.filter(([h])=>hab[h]).length, rt=hs.length;
   const score=(md/mt+rd/rt)/2, verdict=score>=0.9?"On plan":score>=0.6?"Mostly":"Off plan";
   return {type,label:pl.full,k,p:pr,tk,tp,md,mt,rd,rt,score,verdict,note:r.note};
@@ -1474,7 +1533,7 @@ function rerenderItem(id){
 }
 function resetToToday(which){ // every tab opens on the current period
   if(!which||which==="week"){ weekStart=null; renderWeek.scrolled=false; }
-  if(!which||which==="diet") dietDate=null;
+  if(!which||which==="diet"){ dietDate=dietGo; dietGo=null; }
   if(!which||which==="stats"){ statsWeek=null; selDate=null; calMonth=null; }
 }
 window.addEventListener("hashchange",()=>{ const h=location.hash.slice(1); resetToToday(h===""||h==="week"?"week":h==="diet"?"diet":h==="stats"?"stats":"none"); render(); window.scrollTo(0,0); });
