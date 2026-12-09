@@ -1061,19 +1061,19 @@ async function weekAdd(sel){
 /* ---------- diet ---------- */
 const DIET = {
   strength:{label:"Strength",full:"Strength day",note:"Cooked weights for chicken; dry weight for pasta.",meals:[
-    {id:"bf",name:"Breakfast, post-gym",what:"Oats 70 g cooked thick: soy milk 150 ml + water 50 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g",k:609,p:46,c:56,f:24},
-    {id:"lu",name:"Lunch",what:"Quinoa-jowar pasta 50 g dry (~115 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 150 g · olive oil 20 g",k:615,p:38,c:53,f:30},
-    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 20 g · papaya 200 g",k:206,p:5,c:26,f:10},
+    {id:"bf",name:"Breakfast, post-gym",what:"Oats 60 g cooked thick: soy milk 150 ml + water 50 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g",k:570,p:45,c:49,f:24},
+    {id:"lu",name:"Lunch",what:"Quinoa-jowar pasta 40 g dry (~90 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 150 g · olive oil 20 g",k:580,p:37,c:46,f:30},
+    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 20 g · papaya 200 g · makhana 20 g",k:276,p:6,c:41,f:10},
     {id:"di",name:"Dinner, by 7 pm",what:"Chicken breast 80 g cooked · cheese 20 g · veg 350 g · olive oil 15 g",k:440,p:36,c:17,f:25}]},
-  serve:{label:"+ Serve",full:"Strength day with a serve hour",note:"Serve hour: lunch pasta goes from 50 g to 75 g dry (~170 g cooked) so the carbs land about 3 hours before you play. Day ≈ 1,960 kcal.",meals:[
-    {id:"bf",name:"Breakfast, post-gym",what:"Oats 70 g cooked thick: soy milk 150 ml + water 50 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g",k:609,p:46,c:56,f:24},
+  serve:{label:"+ Serve",full:"Strength day with a serve hour",note:"Serve hour: lunch pasta goes from 40 g to 75 g dry (~170 g cooked) so the carbs land about 3 hours before you play. Day ≈ 1,960 kcal.",meals:[
+    {id:"bf",name:"Breakfast, post-gym",what:"Oats 60 g cooked thick: soy milk 150 ml + water 50 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g",k:570,p:45,c:49,f:24},
     {id:"lu",name:"Lunch, ~3 h before serves",what:"Quinoa-jowar pasta 75 g dry (~170 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 150 g · olive oil 20 g",k:705,p:41,c:71,f:30},
-    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 20 g · papaya 200 g",k:206,p:5,c:26,f:10},
+    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 20 g · papaya 200 g · makhana 10 g",k:241,p:6,c:34,f:10},
     {id:"di",name:"Dinner, by 7 pm",what:"Chicken breast 80 g cooked · cheese 20 g · veg 350 g · olive oil 15 g",k:440,p:36,c:17,f:25}]},
   tennis:{label:"Tennis",full:"Tennis day",note:"Breakfast is the post-training carb meal with the Cosmix scoop; dinner is carb-free.",meals:[
-    {id:"bf",name:"Breakfast, post-training",what:"Oats 100 g cooked thick: soy milk 150 ml + water 50 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g",k:739,p:50,c:76,f:27},
-    {id:"lu",name:"Lunch",what:"Quinoa-jowar pasta 70 g dry (~160 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 150 g · olive oil 20 g",k:690,p:40,c:71,f:30},
-    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 30 g · papaya 200 g",k:266,p:6,c:27,f:15},
+    {id:"bf",name:"Breakfast, post-training",what:"Oats 80 g cooked thick: soy milk 150 ml + water 50 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g",k:661,p:47,c:63,f:26},
+    {id:"lu",name:"Lunch",what:"Quinoa-jowar pasta 55 g dry (~125 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 150 g · olive oil 20 g",k:637,p:38,c:60,f:30},
+    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 30 g · papaya 200 g · makhana 35 g",k:389,p:9,c:54,f:15},
     {id:"di",name:"Dinner, by 7 pm",what:"Chicken breast 80 g cooked · cheese 20 g · veg 350 g · olive oil 20 g",k:490,p:35,c:17,f:29}]},
   fast:{label:"Rest day (fast)",full:"Rest day: 18-hour fast",note:"18-hour fast (Saturday dinner by 7 pm → first meal 1 pm). Walking only, no gym or hard tennis while fasted. Match on Sunday? Eat the tennis plan and move the fast.",meals:[
     {id:"fa",name:"Wake → 1 pm: fast",what:"1 L water with a pinch of salt by 10 am, keep sipping; black coffee or tea is fine. 25-min easy fasted walk",k:0,p:0,c:0,f:0},
