@@ -1061,20 +1061,20 @@ async function weekAdd(sel){
 /* ---------- diet ---------- */
 const DIET = {
   strength:{label:"Strength",full:"Strength day",note:"Cooked weights for chicken; dry weight for pasta.",meals:[
-    {id:"bf",name:"Breakfast, post-gym",what:"Oats 70 g cooked thick: soy milk 150 ml + water 50 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g",k:609,p:46,c:56,f:24},
-    {id:"lu",name:"Lunch",what:"Quinoa-jowar pasta 50 g dry (~115 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 150 g · olive oil 20 g",k:615,p:38,c:53,f:30},
-    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 20 g · papaya 200 g",k:206,p:5,c:26,f:10},
-    {id:"di",name:"Dinner, by 7 pm",what:"Chicken breast 80 g cooked · cheese 20 g · veg 350 g · olive oil 15 g",k:440,p:36,c:17,f:25}]},
+    {id:"bf",name:"Breakfast, post-gym",what:"Oats 70 g · soy milk 150 ml + water 150 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g · papaya 200 g",k:695,p:47,c:78,f:24},
+    {id:"lu",name:"Lunch",what:"Quinoa-jowar pasta 50 g dry (~115 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 250 g · olive oil 20 g",k:645,p:40,c:58,f:30},
+    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 20 g",k:120,p:4,c:4,f:10},
+    {id:"di",name:"Dinner, by 7 pm",what:"Chicken breast 80 g cooked · cheese 20 g · veg 250 g · olive oil 15 g",k:410,p:34,c:12,f:25}]},
   serve:{label:"+ Serve",full:"Strength day with a serve hour",note:"Serve hour: lunch pasta goes from 50 g to 75 g dry (~170 g cooked) so the carbs land about 3 hours before you play. Day ≈ 1,960 kcal.",meals:[
-    {id:"bf",name:"Breakfast, post-gym",what:"Oats 70 g cooked thick: soy milk 150 ml + water 50 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g",k:609,p:46,c:56,f:24},
-    {id:"lu",name:"Lunch, ~3 h before serves",what:"Quinoa-jowar pasta 75 g dry (~170 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 150 g · olive oil 20 g",k:705,p:41,c:71,f:30},
-    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 20 g · papaya 200 g",k:206,p:5,c:26,f:10},
-    {id:"di",name:"Dinner, by 7 pm",what:"Chicken breast 80 g cooked · cheese 20 g · veg 350 g · olive oil 15 g",k:440,p:36,c:17,f:25}]},
+    {id:"bf",name:"Breakfast, post-gym",what:"Oats 70 g · soy milk 150 ml + water 150 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g · papaya 200 g",k:695,p:47,c:78,f:24},
+    {id:"lu",name:"Lunch, ~3 h before serves",what:"Quinoa-jowar pasta 75 g dry (~170 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 250 g · olive oil 20 g",k:735,p:43,c:76,f:30},
+    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 20 g",k:120,p:4,c:4,f:10},
+    {id:"di",name:"Dinner, by 7 pm",what:"Chicken breast 80 g cooked · cheese 20 g · veg 250 g · olive oil 15 g",k:410,p:34,c:12,f:25}]},
   tennis:{label:"Tennis",full:"Tennis day",note:"Breakfast is the post-training carb meal with the Cosmix scoop; dinner is carb-free.",meals:[
-    {id:"bf",name:"Breakfast, post-training",what:"Oats 100 g cooked thick: soy milk 150 ml + water 50 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g",k:739,p:50,c:76,f:27},
-    {id:"lu",name:"Lunch",what:"Quinoa-jowar pasta 70 g dry (~160 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 150 g · olive oil 20 g",k:690,p:40,c:71,f:30},
-    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 30 g · papaya 200 g",k:266,p:6,c:27,f:15},
-    {id:"di",name:"Dinner, by 7 pm",what:"Chicken breast 80 g cooked · cheese 20 g · veg 350 g · olive oil 20 g",k:490,p:35,c:17,f:29}]},
+    {id:"bf",name:"Breakfast, post-training",what:"Oats 100 g · soy milk 150 ml + water 150 ml · 1 scoop Cosmix · seeds 15 g + almonds 15 g · papaya 200 g",k:825,p:51,c:98,f:27},
+    {id:"lu",name:"Lunch",what:"Quinoa-jowar pasta 70 g dry (~160 g cooked) · chicken breast 80 g cooked · cheese 20 g · veg 250 g · olive oil 20 g",k:720,p:42,c:76,f:30},
+    {id:"sn",name:"Snack, ~4 pm",what:"Mixed nuts + almonds 30 g",k:180,p:5,c:5,f:15},
+    {id:"di",name:"Dinner, by 7 pm",what:"Chicken breast 80 g cooked · cheese 20 g · veg 250 g · olive oil 20 g",k:460,p:33,c:12,f:29}]},
   fast:{label:"Rest day (fast)",full:"Rest day: 18-hour fast",note:"18-hour fast (Saturday dinner by 7 pm → first meal 1 pm). Walking only, no gym or hard tennis while fasted. Match on Sunday? Eat the tennis plan and move the fast.",meals:[
     {id:"fa",name:"Wake → 1 pm: fast",what:"1 L water with a pinch of salt by 10 am, keep sipping; black coffee or tea is fine. 25-min easy fasted walk",k:0,p:0,c:0,f:0},
     {id:"lu",name:"1 pm, break the fast",what:"Quinoa-jowar pasta 60 g dry (~140 g cooked) · chicken breast 120 g cooked · cheese 20 g · cooked veg 250 g · olive oil 20 g",k:750,p:53,c:66,f:31},
@@ -1082,8 +1082,8 @@ const DIET = {
     {id:"di",name:"Dinner, by 7 pm",what:"Chicken breast 120 g cooked · cheese 20 g · veg 250 g · pumpkin seeds 15 g · olive oil 20 g",k:595,p:51,c:14,f:38}]}
 };
 const HABITS = {
-  base:[["water","Water 3–3.5 L, ~2 L by 4 pm: sip between meals, little with them"],["cutoff","No food after 7 pm"],["weigh","Weighed oats, pasta, nuts, oil and cheese"]],
-  fast:[["water","Water 3 L, most by 4 pm: sip between meals, little with them"],["cutoff","No food after 7 pm"],["walk","Walking 75–90 min across the day"]]
+  base:[["water","Water 3–3.5 L, ~2 L of it by 4 pm"],["cutoff","No food after 7 pm"],["weigh","Weighed oats, pasta, nuts, oil and cheese"]],
+  fast:[["water","Water 3 L, most of it by 4 pm"],["cutoff","No food after 7 pm"],["walk","Walking 75–90 min across the day"]]
 };
 const WEIGH_FIELDS=[["kg","Weight","kg"],["bf","Body fat","%"],["fm","Fat mass","kg"],["lm","Lean mass","kg"],["vf","Visceral fat",""],["waist","Waist (navel)","cm"]];
 const START={d:"2026-11-25",kg:71.5,bf:24.2,fm:17.3,lm:54.2,vf:11,t:1}, GOAL={kg:68,bf:20,lm:54};
@@ -1200,7 +1200,7 @@ function mealView(m, prot){ // same protein as the plan's chicken breast; extra 
    gap (actual − needed pace) × 7,700 kcal/kg ÷ 7 (half: scale noise). A cut that hasn't shown yet isn't cut twice;
    at most ±150 kcal/day per week, ±0.1 kg/week dead band, total −350…+400 kcal/day vs the base plan.
    Cuts come off fat first, then lunch pasta (never pre-serve pasta), never below the day's kcal floor;
-   adds go to the 4 pm snack first (1 fruit + more nuts), then oats. Changes apply from the weigh-in date; earlier days keep their plan. */
+   adds go to post-training oats first (4 pm snack stays light), then pasta. Changes apply from the weigh-in date; earlier days keep their plan. */
 const PATH={end:"2027-01-17", from:"2026-12-07", kcalKg:7700, gain:0.5, dead:0.1, step:150, min:-350, max:400,
   paceMin:0.25, paceMax:0.65, win:21, water:0.5, protDip:3, floor:{strength:1700, serve:1700, tennis:1700, fast:1350}};
 const dBetween=(a,b)=>(parse(b)-parse(a))/864e5;
@@ -1252,7 +1252,7 @@ const LEVERS={ // in order; cut = lower bound, add = max grams on top of the pla
        {id:"lu",re:/olive oil (\d+) g/,per:PER_G.oil,min:5,r:1,txt:oilTxt,l:"lunch oil"},
        {id:"sn",re:/almonds (\d+) g/,per:PER_G.nuts,min:10,r:5,txt:g=>`almonds ${g} g`,l:"nuts"},
        {id:"lu",re:PASTA_RE,per:PER_G.pasta,min:40,r:5,txt:pastaTxt,l:"pasta",skip:t=>t==="serve"}],
-  add:[{id:"sn",snack:true,up:200}, // nothing to cook: 1 fruit + more of the 4 pm nuts, before more oats
+  add:[ // heavy carbs only in the morning after training: oats first; 4 pm stays light
        {id:"bf",re:/Oats (\d+) g/,per:PER_G.oats,up:50,r:5,txt:g=>`Oats ${g} g`,l:"oats"},
        {id:"lu",re:PASTA_RE,per:PER_G.pasta,up:40,r:5,txt:pastaTxt,l:"pasta"},
        {id:"di",re:/olive oil (\d+) g/,per:PER_G.oil,up:10,r:1,txt:oilTxt,l:"dinner oil"}]};
@@ -1266,7 +1266,7 @@ function applyAdj(meals, a, type){
     if(L.snack){ // 1 fruit (~80 kcal) + the rest as extra nuts on the 4 pm handful, up to +20 g
       const ix=out.findIndex(m=>m.id===L.id && /almonds (\d+) g/.test(m.what)); if(ix<0) continue;
       const m=out[ix], nb=+/almonds (\d+) g/.exec(m.what)[1], budget=Math.min(rem, L.up);
-      const fr=budget>=60&&!/papaya|fruit/.test(m.what)?1:0, ng=Math.max(0, Math.min(fr?20:25, Math.round((budget-fr*PER_G.fruit.k)/PER_G.nuts.k/5)*5));
+      const fr=budget>=60?1:0, ng=Math.max(0, Math.min(20, Math.round((budget-fr*PER_G.fruit.k)/PER_G.nuts.k/5)*5));
       if(!fr && !ng) continue;
       const F=PER_G.fruit, N=PER_G.nuts, k=m.k+fr*F.k+ng*N.k;
       out[ix]={...m, what:m.what.replace(/Mixed nuts \+ almonds (\d+) g/, `Mixed nuts ${nb+ng} g (almonds, walnuts, pistachios; or ~1.5× the weight in makhana)`)+(fr?" · 1 fruit (apple, pear, orange or guava)":""),
