@@ -1200,7 +1200,7 @@ function mealView(m, prot){ // same protein as the plan's chicken breast; extra 
    gap (actual − needed pace) × 7,700 kcal/kg ÷ 7 (half: scale noise). A cut that hasn't shown yet isn't cut twice;
    at most ±150 kcal/day per week, ±0.1 kg/week dead band, total −350…+400 kcal/day vs the base plan.
    Cuts come off fat first, then lunch pasta (never pre-serve pasta), never below the day's kcal floor;
-   adds go to a small 4 pm carb snack first (dates or banana + honey), then oats. Changes apply from the weigh-in date; earlier days keep their plan. */
+   adds go to the 4 pm snack first (1 fruit + more nuts), then oats. Changes apply from the weigh-in date; earlier days keep their plan. */
 const PATH={end:"2027-01-17", from:"2026-12-07", kcalKg:7700, gain:0.5, dead:0.1, step:150, min:-350, max:400,
   paceMin:0.25, paceMax:0.65, win:21, water:0.5, protDip:3, floor:{strength:1700, serve:1700, tennis:1700, fast:1350}};
 const dBetween=(a,b)=>(parse(b)-parse(a))/864e5;
@@ -1245,14 +1245,14 @@ const kc=v=>`${v>0?"+":v<0?"−":"±"}${Math.abs(Math.round(v)).toLocaleString()
 const f2=v=>(Math.round(v*100)/100).toFixed(2), pace=r=>r>=0?`losing ${f2(r)}`:`gaining ${f2(-r)}`;
 function calWhy(s){ return `${pace(s.rate)} kg/week vs ${f2(s.need)} needed: ${s.step?`${kc(s.step)} kcal/day`:"no change"}`; }
 function adjFor(d){ if(d<PATH.from) return {k:0}; const st=calibrate().filter(x=>x.d<=d); return st.length?st[st.length-1]:{k:0}; }
-const PER_G={oats:{k:3.89,p:0.13,c:0.66,f:0.07}, pasta:{k:3.55,p:0.12,c:0.72,f:0.02}, oil:{k:9,p:0,c:0,f:1}, nuts:{k:6,p:0.2,c:0.2,f:0.5}, dates:{k:2.8,p:0.02,c:0.75,f:0}};
+const PER_G={oats:{k:3.89,p:0.13,c:0.66,f:0.07}, pasta:{k:3.55,p:0.12,c:0.72,f:0.02}, oil:{k:9,p:0,c:0,f:1}, nuts:{k:6,p:0.2,c:0.2,f:0.5}, fruit:{k:80,p:0.5,c:19,f:0.3}};
 const PASTA_RE=/pasta (\d+) g dry \(~\d+ g cooked\)/, pastaTxt=g=>`pasta ${g} g dry (~${Math.round(g*2.3/5)*5} g cooked)`, oilTxt=g=>`olive oil ${g} g`;
 const LEVERS={ // in order; cut = lower bound, add = max grams on top of the plan
   cut:[{id:"di",re:/olive oil (\d+) g/,per:PER_G.oil,min:3,r:1,txt:oilTxt,l:"dinner oil"},
        {id:"lu",re:/olive oil (\d+) g/,per:PER_G.oil,min:5,r:1,txt:oilTxt,l:"lunch oil"},
        {id:"sn",re:/almonds (\d+) g/,per:PER_G.nuts,min:10,r:5,txt:g=>`almonds ${g} g`,l:"nuts"},
        {id:"lu",re:PASTA_RE,per:PER_G.pasta,min:40,r:5,txt:pastaTxt,l:"pasta",skip:t=>t==="serve"}],
-  add:[{id:"sn",snack:true,per:PER_G.dates,up:75,r:5,l:"4 pm carbs"}, // small volume: easier than more oats after training
+  add:[{id:"sn",snack:true,up:200}, // nothing to cook: 1 fruit + more of the 4 pm nuts, before more oats
        {id:"bf",re:/Oats (\d+) g/,per:PER_G.oats,up:50,r:5,txt:g=>`Oats ${g} g`,l:"oats"},
        {id:"lu",re:PASTA_RE,per:PER_G.pasta,up:40,r:5,txt:pastaTxt,l:"pasta"},
        {id:"di",re:/olive oil (\d+) g/,per:PER_G.oil,up:10,r:1,txt:oilTxt,l:"dinner oil"}]};
@@ -1262,13 +1262,17 @@ function applyAdj(meals, a, type){
   if(want<0) want=Math.min(0, Math.max(want, (PATH.floor[type]||0)-tot));
   const out=meals.map(m=>({...m})), pMin=meals.reduce((s,m)=>s+m.p,0)-PATH.protDip; let rem=want;
   for(const L of LEVERS[want<0?"cut":"add"]){
-    if(Math.abs(rem)<10) break; if(L.skip&&L.skip(type)) continue;
-    if(L.snack){ const i=out.findIndex(m=>m.id===L.id); if(i<0) continue; const m=out[i];
-      const g=Math.max(0, Math.min(L.up, Math.round(rem/L.per.k/L.r)*L.r)); if(!g) continue;
-      const n=Math.max(1, Math.round(g/20)), ban=Math.round(g*L.per.k/90/0.5)*0.5;
-      out[i]={...m, what:`${m.what} · dates ${g} g (~${n} date${n>1?"s":""}) or ${ban<=1?"1 banana":ban+" bananas"} + 10 g honey`, k:Math.round(m.k+g*L.per.k), p:Math.round(m.p+g*L.per.p), c:Math.round((m.c||0)+g*L.per.c), f:m.f,
-        adj:(m.adj?m.adj+" · ":"")+`+${g} g dates (or banana + honey)`};
-      rem-=g*L.per.k; continue; }
+    if(Math.abs(rem)<20) break; if(L.skip&&L.skip(type)) continue; // ignore crumbs: don't touch a meal for <20 kcal
+    if(L.snack){ // 1 fruit (~80 kcal) + the rest as extra nuts on the 4 pm handful, up to +20 g
+      const ix=out.findIndex(m=>m.id===L.id && /almonds (\d+) g/.test(m.what)); if(ix<0) continue;
+      const m=out[ix], nb=+/almonds (\d+) g/.exec(m.what)[1], budget=Math.min(rem, L.up);
+      const fr=budget>=60?1:0, ng=Math.max(0, Math.min(20, Math.round((budget-fr*PER_G.fruit.k)/PER_G.nuts.k/5)*5));
+      if(!fr && !ng) continue;
+      const F=PER_G.fruit, N=PER_G.nuts, k=m.k+fr*F.k+ng*N.k;
+      out[ix]={...m, what:m.what.replace(/Mixed nuts \+ almonds (\d+) g/, `Mixed nuts ${nb+ng} g (almonds, walnuts, pistachios; or ~1.5× the weight in makhana)`)+(fr?" · 1 fruit (apple, pear, orange or guava)":""),
+        k:Math.round(k), p:Math.round(m.p+fr*F.p+ng*N.p), c:Math.round((m.c||0)+fr*F.c+ng*N.c), f:Math.round(m.f+fr*F.f+ng*N.f),
+        adj:(m.adj?m.adj+" · ":"")+[fr?"+1 fruit":"", ng?`nuts ${nb} → ${nb+ng} g`:""].filter(Boolean).join(", ")};
+      rem-=k-m.k; continue; }
     const i=out.findIndex(m=>m.id===L.id && L.re.test(m.what)); if(i<0) continue;
     const m=out[i], mm=L.re.exec(m.what), g=+mm[1];
     let dg=Math.round(rem/L.per.k/L.r)*L.r;
@@ -1282,10 +1286,10 @@ function applyAdj(meals, a, type){
   return out;
 }
 function planQty(meals){ const sum=re=>meals.reduce((a,m)=>a+[...m.what.matchAll(re)].reduce((b,x)=>b+(+x[1]),0),0);
-  return {k:meals.reduce((a,m)=>a+m.k,0), p:meals.reduce((a,m)=>a+m.p,0), oats:sum(/Oats (\d+) g/g), pasta:sum(/pasta (\d+) g dry/g), oil:sum(/olive oil (\d+) g/g), nuts:sum(/almonds (\d+) g/g), dates:sum(/dates (\d+) g/g)}; }
+  return {k:meals.reduce((a,m)=>a+m.k,0), p:meals.reduce((a,m)=>a+m.p,0), oats:sum(/Oats (\d+) g/g), pasta:sum(/pasta (\d+) g dry/g), oil:sum(/olive oil (\d+) g/g), nuts:sum(/(?:almonds|Mixed nuts) (\d+) g/g), fruit:meals.reduce((a,m)=>a+(/1 fruit/.test(m.what)?1:0),0)}; }
 function planCard(d){ // where the trend is vs the path, what that asks for, and the plan per day type now
   const types=Object.keys(DIET), a=adjFor(d), st=calibrate(), cur=st.filter(x=>x.d<=d).pop();
-  const rows=[["k","Calories","kcal"],["p","Protein","g"],["oats","Oats","g"],["pasta","Pasta (dry)","g"],["oil","Olive oil","g"],["nuts","Nuts + almonds","g"],["dates","Dates (4 pm)","g"]];
+  const rows=[["k","Calories","kcal"],["p","Protein","g"],["oats","Oats","g"],["pasta","Pasta (dry)","g"],["oil","Olive oil","g"],["nuts","Nuts + almonds","g"],["fruit","Fruit at 4 pm","pc"]];
   const q=types.map(t=>{ const base=DIET[t].meals.map(m=>mealView(m)); return {t, b:planQty(base), n:planQty(applyAdj(base,a,t))}; });
   const cell=(x,k)=>{ const b=x.b[k], n=x.n[k]; if(!b && !n) return `<span class="k">–</span>`; return b===n?`${n.toLocaleString()}`:`<span class="k">${b.toLocaleString()} →</span> <b>${n.toLocaleString()}</b>`; };
   const endTxt=fmtDate(PATH.end);
@@ -1312,7 +1316,7 @@ function planCard(d){ // where the trend is vs the path, what that asks for, and
 function dayMeals(type, rec, d){ const pr=(rec&&rec.prot)||{}; return applyAdj(DIET[type].meals.map(m=>mealView(m, pr[m.id])), adjFor(d||(rec&&rec.d)||today()), type); }
 function planDiff(kFrom, kTo){ // per day type: what moves between two plan levels
   return Object.keys(DIET).map(t=>{ const base=DIET[t].meals.map(m=>mealView(m)), a=planQty(applyAdj(base,{k:kFrom},t)), b=planQty(applyAdj(base,{k:kTo},t));
-    const ch=[["oats","oats"],["dates","4 pm dates"],["pasta","pasta"],["oil","oil"],["nuts","nuts"]].filter(([k])=>a[k]!==b[k]).map(([k,l])=>`${l} ${a[k]} → ${b[k]} g`);
+    const ch=[["oats","oats"],["nuts","nuts, all day"],["fruit","4 pm fruit"],["pasta","pasta"],["oil","oil"]].filter(([k])=>a[k]!==b[k]).map(([k,l])=>k==="fruit"?`${b[k]>a[k]?"+":"−"}1 fruit at 4 pm`:`${l} ${a[k]} → ${b[k]} g`);
     return {t, k0:a.k, k1:b.k, ch}; }); }
 function weekHeadline(){ // the week's plan: insight + proposed change, waiting for approval; stays at the top until the next weigh-in
   const td=today(), st=calibrate(), cur=st.filter(x=>x.d<=td).pop();
