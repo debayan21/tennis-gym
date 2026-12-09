@@ -290,6 +290,7 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .trend .tl{fill:var(--muted);font-size:10px;font-family:Barlow,sans-serif}
 .trend .gl{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 4}
 .trend .gt{fill:var(--muted);font-size:10px;font-weight:600;font-family:Barlow,sans-serif}
+.trend .pl{stroke:var(--court);stroke-width:1.5;stroke-dasharray:2 4;opacity:.55}
 .trend .tline{fill:none;stroke:var(--court);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .trend .dt{fill:var(--court);stroke:var(--surface);stroke-width:2}
 .trend .dl{fill:var(--ball);stroke:var(--ink);stroke-width:1.5}
@@ -1102,15 +1103,12 @@ function weighIns(){ return [START, ...(logs.weighins||[])].sort((a,b)=>a.d<b.d?
 function fmt1(v){ return v==null?"–":(Math.round(v*10)/10).toString(); }
 function delta(a,b,unit,goodDown=true){ if(a==null||b==null) return ""; const x=Math.round((a-b)*10)/10; if(!x) return `<span class="k">±0</span>`; const good=goodDown?x<0:x>0; return `<span style="color:var(${good?"--new":"--danger"})">${x>0?"+":""}${x}${unit}</span>`; }
 function weighAdvice(w){
-  const real=w.filter(x=>x.kg!=null); if(real.length<2) return "Log your first Sunday weigh-in to start the weekly check.";
-  const a=real[real.length-1], b=[...real].reverse().find(x=>(parse(a.d)-parse(x.d))/864e5>=5);
-  if(!b) return "Weekly pace shows once two weigh-ins are at least 5 days apart. Weigh in every Sunday, fasted.";
-  const days=(parse(a.d)-parse(b.d))/864e5, rate=(b.kg-a.kg)/days*7;
-  const msgs=[`Pace since ${fmtDate(b.d)}: ${rate>=0?"−":"+"}${fmt1(Math.abs(rate))} kg/week (target 0.4–0.5).`];
-  const c=[...real].reverse().find(x=>(parse(a.d)-parse(x.d))/864e5>=12);
-  const st=adjustments(), lastSt=st.length?st[st.length-1]:null;
-  if(lastSt && lastSt.d===[...real].reverse().find(x=>iso(monday(parse(x.d)))===iso(monday(parse(a.d)))).d) msgs.push(`Plan updated from ${fmtDate(lastSt.d)} (${lastSt.why}).`);
-  else msgs.push("On track. Plan unchanged this week.");
+  const real=w.filter(x=>x.kg!=null); if(real.length<2) return "Log your first Sunday weigh-in to start the weekly calibration.";
+  const s=calibrate().slice(-1)[0];
+  if(!s) return "The plan starts re-aiming once two weigh-ins are at least 5 days apart. Weigh in every Sunday, fasted.";
+  const msgs=[s.left<=0?`Trend ${fmt1(s.fit)} kg: goal reached.`:`Trend ${fmt1(s.fit)} kg, ${pace(s.rate)} kg/week; aiming for ${f2(s.need)} kg/week toward ${GOAL.kg} kg by ${fmtDate(PATH.end)}.`];
+  msgs.push(s.step?`Plan re-aimed from ${fmtDate(s.d)}: ${kc(s.step)} kcal/day (now ${s.k?kc(s.k)+" vs base":"back to base"}).`
+    :Math.abs(s.err)<=PATH.dead?"On path: plan unchanged this week.":`Plan unchanged: already at its ${s.k<0?"lowest":"highest"} (${kc(s.k)} kcal/day vs base).`);
   msgs.push("Strength down 2 weeks in a row? Add ~150 kcal of carbs at breakfast.");
   return msgs.join(" ");
 }
@@ -1120,17 +1118,18 @@ function gcalLink(){
     details:"Fasted, after the bathroom: weight, body fat %, fat mass, lean mass, visceral fat, waist at the navel.\nLog it: https://debayan21.github.io/tennis-gym/#diet"});
   return "https://calendar.google.com/calendar/render?"+q.toString();
 }
-const WMETA={kg:{l:"Weight",u:"kg",dir:-1,goal:GOAL.kg,gl:"goal 68"},bf:{l:"Body fat",u:"%",dir:-1,goal:GOAL.bf,gl:"goal ~20"},fm:{l:"Fat mass",u:"kg",dir:-1},lm:{l:"Lean mass",u:"kg",dir:0,goal:GOAL.lm,gl:"hold ~54"},vf:{l:"Visceral fat",u:"",dir:-1},waist:{l:"Waist (navel)",u:"cm",dir:-1}};
+const WMETA={kg:{l:"Weight",u:"kg",dir:-1,goal:GOAL.kg,gl:"goal 68",path:true},bf:{l:"Body fat",u:"%",dir:-1,goal:GOAL.bf,gl:"goal ~20"},fm:{l:"Fat mass",u:"kg",dir:-1},lm:{l:"Lean mass",u:"kg",dir:0,goal:GOAL.lm,gl:"hold ~54"},vf:{l:"Visceral fat",u:"",dir:-1},waist:{l:"Waist (navel)",u:"cm",dir:-1}};
 function trendSVG(pts, m){ // pts: [{d,v}] sorted by date, length >= 2
-  const W=320,H=132,L=34,R=12,T=14,B=22, ts=pts.map(p=>parse(p.d).getTime()), t0=ts[0], t1=Math.max(ts[ts.length-1], t0+864e5);
+  const W=320,H=132,L=34,R=12,T=14,B=22, ts=pts.map(p=>parse(p.d).getTime()), t0=Math.min(ts[0], m.path?parse(START.d).getTime():ts[0]), t1=Math.max(ts[ts.length-1], t0+864e5, m.path?parse(PATH.end).getTime():0);
   let vs=pts.map(p=>p.v); if(m.goal!=null) vs=vs.concat([m.goal]); let lo=Math.min(...vs), hi=Math.max(...vs); const pad=Math.max((hi-lo)*0.15, 0.5); lo-=pad; hi+=pad;
   const x=t=>L+(t-t0)/(t1-t0)*(W-L-R), y=v=>T+(hi-v)/(hi-lo)*(H-T-B), r1=v=>Math.round(v*10)/10;
   const ticks=[...new Set([lo, (lo+hi)/2, hi].map(r1))];
   let g=ticks.map(v=>`<line class="tg" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text class="tl" x="${L-6}" y="${y(v)+3.5}" text-anchor="end">${v}</text>`).join("");
   if(m.goal!=null) g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${y(m.goal)}" y2="${y(m.goal)}"/><text class="gt" x="${L+4}" y="${y(m.goal)-4}" text-anchor="start">${esc(m.gl)}</text>`;
+  if(m.path) g+=`<line class="pl" x1="${x(parse(START.d).getTime())}" y1="${y(START.kg)}" x2="${x(parse(PATH.end).getTime())}" y2="${y(GOAL.kg)}"/>`;
   const path=pts.map((p,i)=>(i?"L":"M")+x(ts[i]).toFixed(1)+" "+y(p.v).toFixed(1)).join(" ");
   const dots=pts.map((p,i)=>{ const cx=x(ts[i]), cy=y(p.v), last=i===pts.length-1; return `<g class="pt" tabindex="0"><circle class="hit" cx="${cx}" cy="${cy}" r="14"/><circle class="${last?"dl":"dt"}" cx="${cx}" cy="${cy}" r="${last?5:4}"/><title>${esc(fmtDate(p.d))}: ${p.v}${m.u?" "+m.u:""}</title></g>`; }).join("");
-  const lab=`<text class="tl" x="${x(ts[0])}" y="${H-6}" text-anchor="start">${esc(fmtDate(pts[0].d))}</text><text class="tl" x="${x(ts[ts.length-1])}" y="${H-6}" text-anchor="end">${esc(fmtDate(pts[pts.length-1].d))}</text>`;
+  const lab=`<text class="tl" x="${x(ts[0])}" y="${H-6}" text-anchor="start">${esc(fmtDate(pts[0].d))}</text><text class="tl" x="${m.path?W-R:x(ts[ts.length-1])}" y="${H-6}" text-anchor="end">${esc(m.path?"path → "+fmtDate(PATH.end):fmtDate(pts[pts.length-1].d))}</text>`;
   return `<svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.l)} trend from ${pts[0].v} to ${pts[pts.length-1].v}">${g}<path class="tline" d="${path}"/>${dots}${lab}</svg>`;
 }
 function weighProgress(w){
@@ -1187,60 +1186,113 @@ function mealView(m, prot){ // same protein as the plan's chicken breast; extra 
   out.swapNote = `${key==="chicken"?"Thighs have more fat than the breast the plan was written for, so the portion is a bit bigger for the same protein. ":""}From your batch (${B.raw} g raw + ${key==="chicken"?"10–15":B.oil} g oil${key==="chicken"?"":" + spices"} ≈ ${Math.round(B.raw*B.yield)} g cooked), this portion carries ~${Math.round(cookOil*10)/10} g of that oil. Added olive oil ${oil} → ${newOil} g keeps fat and calories on plan.`;
   return out;
 }
-/* ---------- weight-driven adjustments ----------
-   One weekly check (the last weigh-in of each Mon–Sun week), same rules as the advice line:
-   losing > 0.55 kg/week → +20 g oats · no drop over 12+ days → −10 g oil at dinner.
-   Changes stack and apply from the weigh-in date forward; earlier days keep the plan they had. */
-const ADJ={from:"2026-12-07", fast:0.55, stallDays:12, stallKg:0.1, oatsStep:20, oilStep:10, oatsMax:40, oilMin:5};
-function adjustments(){
-  const real=weighIns().filter(x=>x.kg!=null), byWeek={};
-  real.forEach(x=>{ byWeek[iso(monday(parse(x.d)))]=x; });
-  let oats=0, oil=0; const steps=[];
-  Object.keys(byWeek).sort().forEach(wk=>{ const a=byWeek[wk];
-    const b=[...real].reverse().find(x=>x.d<a.d && (parse(a.d)-parse(x.d))/864e5>=5); if(!b) return;
-    const rate=(b.kg-a.kg)/((parse(a.d)-parse(b.d))/864e5)*7;
-    const c=[...real].reverse().find(x=>x.d<a.d && (parse(a.d)-parse(x.d))/864e5>=ADJ.stallDays);
-    if(rate>ADJ.fast && oats<ADJ.oatsMax){ oats+=ADJ.oatsStep; steps.push({d:a.d, oats, oil, why:`losing ${fmt1(rate)} kg/week: +${ADJ.oatsStep} g oats`}); }
-    else if(rate<=ADJ.fast && c && c.kg-a.kg<=ADJ.stallKg){ oil-=ADJ.oilStep; steps.push({d:a.d, oats, oil, why:`no drop since ${fmtDate(c.d)}: −${ADJ.oilStep} g oil at dinner`}); }
-  });
-  return steps;
+/* ---------- weekly calibration: steer intake so the weight trend lands on the goal by PATH.end ----------
+   Each Mon–Sun week's last weigh-in is a check.
+   Trend: least-squares line through the weigh-ins of the last 21 days. While the start reading is in that
+   window, its first 0.5 kg counts as water/glycogen, not fat; once three later weigh-ins exist, it drops out.
+   Needed pace = (trend weight − goal) / weeks left to PATH.end, held to 0.25–0.65 kg/week (0 once at goal).
+   The observed pace came from the plan you averaged over that window, so: new plan = that average + half of
+   gap (actual − needed pace) × 7,700 kcal/kg ÷ 7 (half: scale noise). A cut that hasn't shown yet isn't cut twice;
+   at most ±150 kcal/day per week, ±0.1 kg/week dead band, total −350…+400 kcal/day vs the base plan.
+   Cuts come off fat first, then lunch pasta (never pre-serve pasta), never below the day's kcal floor;
+   adds go to post-training oats first. Changes apply from the weigh-in date; earlier days keep their plan. */
+const PATH={end:"2027-01-17", from:"2026-12-07", kcalKg:7700, gain:0.5, dead:0.1, step:150, min:-350, max:400,
+  paceMin:0.25, paceMax:0.65, win:21, water:0.5, protDip:3, floor:{strength:1700, serve:1700, tennis:1700, fast:1350}};
+const dBetween=(a,b)=>(parse(b)-parse(a))/864e5;
+const addD=(d,n)=>{ const x=parse(d); x.setDate(x.getDate()+Math.round(n)); return iso(x); };
+function pathAt(d){ const t=Math.min(1, Math.max(0, dBetween(START.d,d)/dBetween(START.d,PATH.end))); return START.kg-(START.kg-GOAL.kg)*t; }
+function trendAt(real, d){
+  let pts=real.filter(x=>x.d<=d && dBetween(x.d,d)<=PATH.win);
+  const later=pts.filter(x=>x!==START);
+  if(later.length>=3 && dBetween(later[0].d, later[later.length-1].d)>=12) pts=later;
+  if(pts.length<2 || dBetween(pts[0].d, pts[pts.length-1].d)<5) return null;
+  const kg=x=>x===START?x.kg-PATH.water:x.kg, n=pts.length, t=pts.map(x=>dBetween(pts[0].d,x.d));
+  const mt=t.reduce((a,b)=>a+b,0)/n, mk=pts.reduce((a,x)=>a+kg(x),0)/n;
+  const sl=t.reduce((a,ti,i)=>a+(ti-mt)*(kg(pts[i])-mk),0)/t.reduce((a,ti)=>a+(ti-mt)**2,0);
+  return {fit:mk+sl*(dBetween(pts[0].d,d)-mt), rate:-sl*7, n, from:pts[0].d, start:pts.includes(START)};
 }
-function adjFor(d){ if(d<ADJ.from) return {oats:0,oil:0}; const st=adjustments().filter(x=>x.d<=d); return st.length?st[st.length-1]:{oats:0,oil:0}; }
-const PER_G={oats:{k:3.89,p:0.13,c:0.66,f:0.07}, pasta:{k:3.55,p:0.12,c:0.72,f:0.02}, oil:{k:9,p:0,c:0,f:1}};
-function bump(m, re, dg, per, fmt){ const mm=re.exec(m.what); if(!mm||!dg) return m;
-  const from=+mm[1], to=Math.max(fmt.min||0, from+dg), x=to-from; if(!x) return m;
-  return {...m, what:m.what.replace(mm[0], fmt.txt(to)), k:Math.round(m.k+x*per.k), p:Math.round(m.p+x*per.p), c:Math.round((m.c||0)+x*per.c), f:Math.round(m.f+x*per.f), adj:(m.adj?m.adj+" · ":"")+fmt.note(from,to)}; }
-function applyAdj(meals, a){
-  if(!a.oats && !a.oil) return meals;
-  const hasOats=meals.some(m=>/Oats \d+ g/.test(m.what));
-  return meals.map(m=>{
-    if(a.oats && hasOats) m=bump(m, /Oats (\d+) g/, a.oats, PER_G.oats, {txt:g=>`Oats ${g} g`, note:(f,t)=>`oats ${f} → ${t} g`});
-    // no oats on a fast day: same carbs go on the 1 pm pasta instead
-    if(a.oats && !hasOats && m.id==="lu") m=bump(m, /pasta (\d+) g dry \(~\d+ g cooked\)/, Math.round(a.oats*PER_G.oats.k/PER_G.pasta.k/5)*5, PER_G.pasta, {txt:g=>`pasta ${g} g dry (~${Math.round(g*2.3/5)*5} g cooked)`, note:(f,t)=>`pasta ${f} → ${t} g dry`});
-    if(a.oil && m.id==="di") m=bump(m, /olive oil (\d+) g/, a.oil, PER_G.oil, {min:ADJ.oilMin, txt:g=>`olive oil ${g} g`, note:(f,t)=>`oil ${f} → ${t} g`});
-    return m; }).map((m,_,all)=>{
-    // dinner oil already near its floor (e.g. after a thigh/fish swap): take the rest of the cut off lunch pasta
-    if(!a.oil || m.id!=="lu") return m;
-    const di=all.find(x=>x.id==="di"), mm=di&&/oil (\d+) → (\d+) g/.exec(di.adj||""), cut=mm?(+mm[1]-+mm[2]):0, left=(-a.oil)-cut;
-    if(left<=0) return m;
-    return bump(m, /pasta (\d+) g dry \(~\d+ g cooked\)/, -Math.round(left*PER_G.oil.k/PER_G.pasta.k/5)*5, PER_G.pasta, {min:30, txt:g=>`pasta ${g} g dry (~${Math.round(g*2.3/5)*5} g cooked)`, note:(f,t)=>`pasta ${f} → ${t} g dry (rest of the oil cut)`}); });
+let _cal=null, _calKey="";
+function calibrate(){
+  const real=weighIns().filter(x=>x.kg!=null), key=real.map(x=>x.d+":"+x.kg).join("|");
+  if(_cal && key===_calKey) return _cal.slice();
+  const byWeek={}; real.forEach(x=>{ if(x!==START) byWeek[iso(monday(parse(x.d)))]=x; });
+  let k=0; const out=[];
+  Object.keys(byWeek).sort().forEach(wk=>{ const a=byWeek[wk], tr=trendAt(real,a.d); if(!tr) return;
+    const left=tr.fit-GOAL.kg, wks=dBetween(a.d,PATH.end)/7, raw=wks>=1?left/wks:Infinity;
+    const need=left<=0?0:Math.min(PATH.paceMax, Math.max(PATH.paceMin, raw)), err=tr.rate-need;
+    // the pace in the window came from the plan you were on in that window: re-aim from that plan, not from the latest one
+    let sum=0, nd=0; for(let x=tr.from; x<a.d; x=addD(x,1)){ const p=out.filter(o=>o.d<=x && x>=PATH.from).pop(); sum+=p?p.k:0; nd++; }
+    const kWin=nd?sum/nd:k, want=Math.abs(err)>PATH.dead?kWin+err*PATH.kcalKg/7*PATH.gain:k;
+    let step=Math.max(-PATH.step, Math.min(PATH.step, Math.round((want-k)/25)*25));
+    if(Math.abs(err)>PATH.dead && Math.sign(step)!==Math.sign(err) && step) step=0; // never move against the gap
+    const nk=Math.max(PATH.min, Math.min(PATH.max, k+step)); step=nk-k; k=nk;
+    out.push({d:a.d, kWin, kg:a.kg, fit:tr.fit, rate:tr.rate, n:tr.n, start:tr.start, left, wks, need, err, step, k, capped:left>0&&raw>PATH.paceMax,
+      eta:left>0&&tr.rate>0.05?addD(a.d, left/tr.rate*7):null, path:pathAt(a.d)});
+  });
+  _cal=out; _calKey=key; return out.slice();
+}
+const kc=v=>`${v>0?"+":v<0?"−":"±"}${Math.abs(Math.round(v)).toLocaleString()}`;
+const f2=v=>(Math.round(v*100)/100).toFixed(2), pace=r=>r>=0?`losing ${f2(r)}`:`gaining ${f2(-r)}`;
+function calWhy(s){ return `${pace(s.rate)} kg/week vs ${f2(s.need)} needed: ${s.step?`${kc(s.step)} kcal/day`:"no change"}`; }
+function adjFor(d){ if(d<PATH.from) return {k:0}; const st=calibrate().filter(x=>x.d<=d); return st.length?st[st.length-1]:{k:0}; }
+const PER_G={oats:{k:3.89,p:0.13,c:0.66,f:0.07}, pasta:{k:3.55,p:0.12,c:0.72,f:0.02}, oil:{k:9,p:0,c:0,f:1}, nuts:{k:6,p:0.2,c:0.2,f:0.5}};
+const PASTA_RE=/pasta (\d+) g dry \(~\d+ g cooked\)/, pastaTxt=g=>`pasta ${g} g dry (~${Math.round(g*2.3/5)*5} g cooked)`, oilTxt=g=>`olive oil ${g} g`;
+const LEVERS={ // in order; cut = lower bound, add = max grams on top of the plan
+  cut:[{id:"di",re:/olive oil (\d+) g/,per:PER_G.oil,min:3,r:1,txt:oilTxt,l:"dinner oil"},
+       {id:"lu",re:/olive oil (\d+) g/,per:PER_G.oil,min:5,r:1,txt:oilTxt,l:"lunch oil"},
+       {id:"sn",re:/almonds (\d+) g/,per:PER_G.nuts,min:10,r:5,txt:g=>`almonds ${g} g`,l:"nuts"},
+       {id:"lu",re:PASTA_RE,per:PER_G.pasta,min:40,r:5,txt:pastaTxt,l:"pasta",skip:t=>t==="serve"}],
+  add:[{id:"bf",re:/Oats (\d+) g/,per:PER_G.oats,up:50,r:5,txt:g=>`Oats ${g} g`,l:"oats"},
+       {id:"lu",re:PASTA_RE,per:PER_G.pasta,up:40,r:5,txt:pastaTxt,l:"pasta"},
+       {id:"di",re:/olive oil (\d+) g/,per:PER_G.oil,up:10,r:1,txt:oilTxt,l:"dinner oil"}]};
+function applyAdj(meals, a, type){
+  let want=(a&&a.k)||0; if(!want) return meals;
+  const tot=meals.reduce((s,m)=>s+m.k,0);
+  if(want<0) want=Math.min(0, Math.max(want, (PATH.floor[type]||0)-tot));
+  const out=meals.map(m=>({...m})), pMin=meals.reduce((s,m)=>s+m.p,0)-PATH.protDip; let rem=want;
+  for(const L of LEVERS[want<0?"cut":"add"]){
+    if(Math.abs(rem)<10) break; if(L.skip&&L.skip(type)) continue;
+    const i=out.findIndex(m=>m.id===L.id && L.re.test(m.what)); if(i<0) continue;
+    const m=out[i], mm=L.re.exec(m.what), g=+mm[1];
+    let dg=Math.round(rem/L.per.k/L.r)*L.r;
+    dg=rem<0?Math.min(0, Math.max(dg, L.min-g)):Math.max(0, Math.min(dg, L.up));
+    if(dg<0 && L.per.p){ const room=out.reduce((s,x)=>s+x.p,0)-pMin; dg=Math.max(dg, -Math.floor(room/L.per.p/L.r)*L.r); } // protein stays within 3 g of the plan
+    if(!dg) continue;
+    out[i]={...m, what:m.what.replace(mm[0], L.txt(g+dg)), k:Math.round(m.k+dg*L.per.k), p:Math.round(m.p+dg*L.per.p), c:Math.round((m.c||0)+dg*L.per.c), f:Math.round(m.f+dg*L.per.f),
+      adj:(m.adj?m.adj+" · ":"")+`${L.l} ${g} → ${g+dg} g`};
+    rem-=dg*L.per.k;
+  }
+  return out;
 }
 function planQty(meals){ const sum=re=>meals.reduce((a,m)=>a+[...m.what.matchAll(re)].reduce((b,x)=>b+(+x[1]),0),0);
-  return {k:meals.reduce((a,m)=>a+m.k,0), p:meals.reduce((a,m)=>a+m.p,0), oats:sum(/Oats (\d+) g/g), pasta:sum(/pasta (\d+) g dry/g), oil:sum(/olive oil (\d+) g/g)}; }
-function planCard(d){ // base plan per day type vs what it is now after weigh-in changes
-  const types=Object.keys(DIET), a=adjFor(d);
-  const rows=[["k","Calories","kcal"],["p","Protein","g"],["oats","Oats","g"],["pasta","Pasta (dry)","g"],["oil","Olive oil","g"]];
-  const q=types.map(t=>{ const base=DIET[t].meals.map(m=>mealView(m)); return {b:planQty(base), n:planQty(applyAdj(base,a))}; });
+  return {k:meals.reduce((a,m)=>a+m.k,0), p:meals.reduce((a,m)=>a+m.p,0), oats:sum(/Oats (\d+) g/g), pasta:sum(/pasta (\d+) g dry/g), oil:sum(/olive oil (\d+) g/g), nuts:sum(/almonds (\d+) g/g)}; }
+function planCard(d){ // where the trend is vs the path, what that asks for, and the plan per day type now
+  const types=Object.keys(DIET), a=adjFor(d), st=calibrate(), cur=st.filter(x=>x.d<=d).pop();
+  const rows=[["k","Calories","kcal"],["p","Protein","g"],["oats","Oats","g"],["pasta","Pasta (dry)","g"],["oil","Olive oil","g"],["nuts","Nuts + almonds","g"]];
+  const q=types.map(t=>{ const base=DIET[t].meals.map(m=>mealView(m)); return {t, b:planQty(base), n:planQty(applyAdj(base,a,t))}; });
   const cell=(x,k)=>{ const b=x.b[k], n=x.n[k]; if(!b && !n) return `<span class="k">–</span>`; return b===n?`${n.toLocaleString()}`:`<span class="k">${b.toLocaleString()} →</span> <b>${n.toLocaleString()}</b>`; };
-  const st=adjustments();
-  const reason=(a.oats||a.oil)?`Changed by your weigh-ins: ${[a.oats?`+${a.oats} g oats (pasta on fast days)`:"", a.oil?`${a.oil} g dinner oil`:""].filter(Boolean).join(", ")}.`:"No changes yet: this is the base plan. It updates after a Sunday weigh-in if you’re losing faster than 0.55 kg/week or stall for 12+ days.";
-  const hist=st.length?`<details class="whist"><summary>Plan changes (${st.length})</summary><ul class="rows">${[...st].reverse().map(x=>`<li><span class="m">${esc(fmtDate(x.d<ADJ.from?ADJ.from:x.d))}</span><span class="r">${esc(x.why)}${x.d<ADJ.from?` <span class="k">(weigh-in ${esc(fmtDate(x.d))})</span>`:""}</span></li>`).join("")}</ul></details>`:"";
-  return `<h3 class="wh">Plan as of ${esc(fmtDate(d))}</h3><p class="sum">${esc(reason)}</p>
+  const endTxt=fmtDate(PATH.end);
+  let path;
+  if(!cur) path=`Not calibrated yet: the plan re-aims every Sunday once two weigh-ins are 5+ days apart. Path: ${START.kg} kg on ${fmtDate(START.d)} → ${GOAL.kg} kg by ${endTxt}.`;
+  else {
+    const off=cur.fit-cur.path, short=q.filter(x=>a.k<0 && x.n.k-x.b.k>a.k+15);
+    path=`${fmtDate(cur.d)}: trend ${fmt1(cur.fit)} kg (scale ${fmt1(cur.kg)}), the path says ${fmt1(cur.path)} (${Math.abs(off)<0.05?"on it":`${fmt1(Math.abs(off))} kg ${off>0?"behind":"ahead"}`}). `
+      +(cur.left<=0?`Goal reached: calories step back up toward maintenance. `
+        :`${fmt1(cur.left)} kg to go in ${fmt1(cur.wks)} weeks needs ${f2(cur.left/Math.max(cur.wks,1))} kg/week; you’re ${pace(cur.rate)}. `)
+      +(cur.capped?`That’s faster than is safe for lean mass, so it’s held at ${PATH.paceMax} kg/week${cur.eta?`; at your current pace you land ~${fmtDate(cur.eta)}`:""}. `:"")
+      +`${cur.step?`Plan moved ${kc(cur.step)} kcal/day`:"No change this week"}; now ${a.k?`${kc(a.k)} kcal/day vs the base plan`:"the base plan"}.`
+      +(a.k<=PATH.min&&cur.err< -PATH.dead?` The plan is at its lowest (${kc(PATH.min)} kcal/day): cutting more risks lean mass and serve power. The levers now are accuracy (weigh every portion, nothing after 7 pm) and steps.`:"")
+      +(short.length?` ${short.length===types.length?"No day":`The ${short.map(x=>DIET[x.t].label).join(", ")} day${short.length>1?"s":""}`} can take the full cut without going under the kcal floor, protein or pre-serve carbs; ~2,000 extra steps (~80 kcal) covers the gap.`:"")
+      +(cur.start?` (This week still counts the start reading, less 0.5 kg of water.)`:"");
+  }
+  const hist=st.length?`<details class="whist"><summary>Weekly checks (${st.length})</summary><ul class="rows">${[...st].reverse().map(x=>`<li><span class="m">${esc(fmtDate(x.d))}</span><span class="r">trend ${esc(fmt1(x.fit))} kg · ${esc(calWhy(x))} → ${x.k?esc(kc(x.k))+" kcal/day":"base plan"}${x.d<PATH.from?` <span class="k">(applies from ${esc(fmtDate(PATH.from))})</span>`:""}</span></li>`).join("")}</ul></details>`:"";
+  return `<h3 class="wh">Path to ${GOAL.kg} kg by ${esc(endTxt)}</h3><p class="sum">${esc(path)}</p>
+    <h3 class="wh">Plan as of ${esc(fmtDate(d))}</h3>
     <div class="tablewrap"><table class="wtab"><thead><tr><th></th>${types.map(t=>`<th>${esc(DIET[t].label)}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(([k,l,u])=>`<tr><th>${esc(l)} <span class="k">${u}</span></th>${q.map(x=>`<td>${cell(x,k)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    <p class="k" style="font-size:12px;margin:6px 0 0">Per full day, with chicken thigh. Fish swaps change the oil but keep protein the same.</p>${hist}`;
+    <p class="k" style="font-size:12px;margin:6px 0 0">Per full day, with chicken thigh. Re-aimed every Sunday from your weigh-in trend. Cuts come off oil and snack nuts first, then lunch pasta; protein and pre-serve carbs stay. Floor: ${PATH.floor.strength.toLocaleString()} kcal on training days.</p>${hist}`;
 }
-function dayMeals(type, rec, d){ const pr=(rec&&rec.prot)||{}; return applyAdj(DIET[type].meals.map(m=>mealView(m, pr[m.id])), adjFor(d||(rec&&rec.d)||today())); }
+function dayMeals(type, rec, d){ const pr=(rec&&rec.prot)||{}; return applyAdj(DIET[type].meals.map(m=>mealView(m, pr[m.id])), adjFor(d||(rec&&rec.d)||today()), type); }
 function renderDiet(){
   const td=today(); if(!dietDate) dietDate=td;
   const d=dietDate, rec=dayRec(d)||{}, type=dayPlanType(d), plan=DIET[type], meals=rec.meals||{}, hab=rec.habits||{};
@@ -1265,7 +1317,7 @@ function renderDiet(){
   <section class="block"><div class="bhead"><h2>${esc(dn)}</h2><span class="bn">One diet plan per day</span></div>
     <div class="card planbox ${rec.locked?"locked":""}">
       <div class="plantitle"><span class="k">${rec.locked?"Submitted plan":rec.manual?"Your pick":"Auto plan"}</span><b>${esc(plan.full)}</b><span class="k">${tot.k.toLocaleString()} kcal · P ${tot.p} g</span></div>
-      ${(()=>{ const a=adjFor(d); if(!a.oats&&!a.oil) return ""; const parts=[a.oats?`+${a.oats} g oats`:"", a.oil?`${a.oil} g dinner oil`:""].filter(Boolean).join(", "); return `<p class="sum" style="margin:4px 0 0"><span class="chip">Adjusted</span>${esc(parts)} since ${esc(fmtDate(a.d))}, from your weigh-ins.</p>`; })()}
+      ${(()=>{ const a=adjFor(d); if(!a.k) return ""; const base=DIET[type].meals.map(m=>mealView(m,(rec.prot||{})[m.id])).reduce((s,m)=>s+m.k,0), got=tot.k-base; return `<p class="sum" style="margin:4px 0 0"><span class="chip">Calibrated</span>${esc(kc(got))} kcal vs the base plan today, from your ${esc(fmtDate(a.d))} weigh-in.</p>`; })()}
       <p class="sum">${rec.locked?`Submitted: meals are locked. The plan follows what you logged (${esc(autoWhy(d))}).`:rec.manual?"You picked this plan; it won’t change on its own. Tap Auto to let it follow your workouts.":`Picked from ${esc(autoWhy(d))}. It updates as you log workouts until you submit it.`}</p>
       ${rec.locked?"":`<div class="seg"><button data-dtype="auto" class="${rec.manual?"":"on"}">Auto</button>${Object.entries(DIET).map(([k,v])=>`<button data-dtype="${k}" class="${rec.manual===k?"on":""}">${esc(v.label)}</button>`).join("")}</div>`}
 
@@ -1296,7 +1348,7 @@ function renderDiet(){
   <section class="block"><div class="bhead"><h2>Targets</h2><span class="bn">From your diet plan</span></div><div class="card"><ul class="rows">
     <li><span class="m">Start (25 Nov)</span><span class="r">71.5 kg · 24.2% BF · lean 54.2 kg · visceral 11</span></li>
     <li><span class="m">Goal</span><span class="r">68 kg · ~20% BF · lean held ~54 kg</span></li>
-    <li><span class="m">Pace</span><span class="r">0.4–0.5 kg/week, ~7 weeks</span></li>
+    <li><span class="m">Pace</span><span class="r">0.4–0.5 kg/week, ${esc(GOAL.kg+" kg by "+fmtDate(PATH.end))}; re-aimed every Sunday from your weigh-in trend</span></li>
     <li><span class="m">Protein</span><span class="r">125–131 g training days, ~108 g Sunday; ≤50 g per meal</span></li>
     <li><span class="m">Floor</span><span class="r">Don’t go below ~1,700 kcal on a lifting day</span></li></ul></div></section>`;
 }
