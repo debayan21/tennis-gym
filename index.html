@@ -1191,6 +1191,36 @@ function mealView(m, prot){ // same protein as the plan's chicken breast; extra 
   out.swapNote = `${key==="chicken"?"Thighs have more fat than the breast the plan was written for, so the portion is a bit bigger for the same protein. ":""}From your batch (${B.raw} g raw + ${key==="chicken"?"10–15":B.oil} g oil${key==="chicken"?"":" + spices"} ≈ ${Math.round(B.raw*B.yield)} g cooked), this portion carries ~${Math.round(cookOil*10)/10} g of that oil. Added olive oil ${oil} → ${newOil} g keeps fat and calories on plan.`;
   return out;
 }
+/* ---------- mid-Jan plan from Mon 14 Dec: −150 kcal/day, +20 g chicken at dinner, +3,000–4,000 steps ----------
+   Edits apply to the written plan (chicken breast grams, added oil) before the thigh/fish conversion in mealView.
+   Shown portions (chicken thigh): lunch oil 11 → 5 g; dinner oil 6 → 2 g (tennis 11 → 7 g); dinner chicken 100 → 120 g;
+   lunch pasta −25 g dry on strength/tennis days, −15 g on serve days (pre-serve carbs). Morning oats unchanged; fast day unchanged.
+   Net ≈ −135 to −140 kcal/day after the extra chicken. */
+const PHASE={from:"2026-12-14", rules:"2026-12-11", band:[0.45,0.55], steps:"3,000–4,000",
+  edit:{strength:{lu:{pasta:-25,oil:14},di:{chicken:96,oil:12}},
+        serve:{lu:{pasta:-15,oil:14},di:{chicken:96,oil:12}},
+        tennis:{lu:{pasta:-25,oil:14},di:{chicken:96,oil:17}}}};
+function phaseMeal(m, type, d){ const e=d>=PHASE.from && (PHASE.edit[type]||{})[m.id]; if(!e) return m;
+  const o={...m}; let w=m.what;
+  if(e.pasta){ const g=+/pasta (\d+) g dry/.exec(w)[1], ng=g+e.pasta;
+    w=w.replace(/pasta \d+ g dry \(~\d+ g cooked\)/, `pasta ${ng} g dry (~${Math.round(ng*2.3/5)*5} g cooked)`);
+    o.k+=Math.round(e.pasta*3.55); o.p+=Math.round(e.pasta*0.12); o.c+=Math.round(e.pasta*0.72); }
+  if(e.oil!=null){ const g=+/olive oil (\d+) g/.exec(w)[1]; w=w.replace(/olive oil \d+ g/, `olive oil ${e.oil} g`); o.k+=(e.oil-g)*9; o.f+=e.oil-g; }
+  if(e.chicken){ const g=+/hicken breast (\d+) g/.exec(w)[1], dg=e.chicken-g; w=w.replace(/hicken breast \d+ g/, `hicken breast ${e.chicken} g`);
+    o.k+=Math.round(dg*1.65); o.p+=Math.round(dg*0.31); o.f+=Math.round(dg*0.036); }
+  o.what=w; o.phase=true; return o; }
+function baseMeals(type, d, prot){ prot=prot||{}; return DIET[type].meals.map(m=>mealView(phaseMeal(m,type,d||today()), prot[m.id])); }
+function habitsFor(type, d){ const list=HABITS[type==="fast"?"fast":"base"];
+  return (type!=="fast" && (d||today())>=PHASE.from) ? [...list, ["walk",`Walk ${PHASE.steps} extra steps (30–40 min easy, after lunch or dinner)`]] : list; }
+function liftWeek(m){ // best estimated 1-rep max per lift in the Mon–Sun week starting m
+  const end=addD(m,6), best={};
+  statDays().forEach(day=>day.blocks.forEach(b=>b.items.forEach(it=>{ if(it.type!=="lift") return;
+    (logs[it.id]||[]).forEach(e=>{ if(e.d<m||e.d>end||e.kg==null||e.reps==null) return; const v=e.kg*(1+e.reps/30); if(!(best[it.id]>=v)) best[it.id]=v; }); })));
+  return best; }
+function liftRatio(a,b){ const r=Object.keys(a).filter(k=>b[k]).map(k=>a[k]/b[k]).sort((x,y)=>x-y); return r.length>=2?r[Math.floor((r.length-1)/2)]:null; }
+function liftDrop(d){ // strength down two weeks running: median lift ≥2.5% below the week before, twice
+  const w0=iso(monday(parse(d))), w1=addD(w0,-7), w2=addD(w0,-14), L0=liftWeek(w0), L1=liftWeek(w1), L2=liftWeek(w2);
+  const r1=liftRatio(L0,L1), r2=liftRatio(L1,L2); return r1!=null && r2!=null && r1<0.975 && r2<0.975; }
 /* ---------- weekly calibration: steer intake so the weight trend lands on the goal by PATH.end ----------
    Each Mon–Sun week's last weigh-in is a check.
    Trend: least-squares line through the weigh-ins of the last 21 days. While the start reading is in that
@@ -1222,21 +1252,30 @@ function decisionFor(d){ const xs=(logs[DEC]||[]).filter(x=>x.d===d).sort((a,b)=
 function calibrate(){
   const real=weighIns().filter(x=>x.kg!=null), key=real.map(x=>x.d+":"+x.kg).join("|")+"#"+(logs[DEC]||[]).map(x=>x.t+x.s).join(",");
   if(_cal && key===_calKey) return _cal.slice();
-  const byWeek={}; real.forEach(x=>{ if(x!==START) byWeek[iso(monday(parse(x.d)))]=x; });
+  // checks: the last weigh-in of each Mon–Sun week, plus any weigh-in you already answered (a later reading in the same week never wipes an approval)
+  const byWeek={}, decided=new Set((logs[DEC]||[]).map(x=>x.d)); real.forEach(x=>{ if(x!==START) byWeek[iso(monday(parse(x.d)))]=x; });
+  const chk=[...new Set([...Object.values(byWeek), ...real.filter(x=>x!==START && decided.has(x.d) && byWeek[iso(monday(parse(x.d)))].d!==x.d)])].sort((a,b)=>a.d<b.d?-1:1)
+    .filter((x,i,arr)=>!arr.slice(i+1).some(y=>y.d===x.d));
   let k=0; const out=[], weeks=Object.keys(byWeek).sort();
-  weeks.forEach((wk,wi)=>{ const a=byWeek[wk], tr=trendAt(real,a.d); if(!tr) return;
+  chk.forEach((a,wi)=>{ const tr=trendAt(real,a.d); if(!tr) return;
     const left=tr.fit-GOAL.kg, wks=dBetween(a.d,PATH.end)/7, raw=wks>=1?left/wks:Infinity;
     const need=left<=0?0:Math.min(PATH.paceMax, Math.max(PATH.paceMin, raw)), err=tr.rate-need;
     // the pace in the window came from the plan you were on in that window: re-aim from that plan, not from the latest one
     let sum=0, nd=0; for(let x=tr.from; x<a.d; x=addD(x,1)){ const p=out.filter(o=>o.d<=x && x>=PATH.from).pop(); sum+=p?p.k:0; nd++; }
     const kWin=nd?sum/nd:k, want=Math.abs(err)>PATH.dead?kWin+err*PATH.kcalKg/7*PATH.gain:k;
-    let step=Math.max(-PATH.step, Math.min(PATH.step, Math.round((want-k)/25)*25));
+    let step=Math.max(-PATH.step, Math.min(PATH.step, Math.round((want-k)/25)*25)), why="", walk=false;
     if(Math.abs(err)>PATH.dead && Math.sign(step)!==Math.sign(err) && step) step=0; // never move against the gap
+    if(a.d>=PHASE.rules && left>0){ // mid-Jan plan: the cut is built into the base from 14 Dec; weekly checks only protect muscle or ask for more walking
+      const prev=out[out.length-1], lift=liftDrop(a.d);
+      step=0;
+      if(lift){ step=PATH.step; why="lifts down two weeks running"; }
+      else if(tr.rate>0.7){ step=PATH.step; why="losing faster than 0.7 kg/week"; }
+      else if(tr.rate<0.35 && prev && prev.d>=PHASE.rules && prev.rate<0.35) walk=true; }
     const prop=Math.max(PATH.min, Math.min(PATH.max, k+step)); step=prop-k;
     // a change only applies once you approve it; an unanswered one lapses when the next weigh-in arrives
-    const dec=step?decisionFor(a.d):null, status=!step?"same":dec==="approved"?"approved":dec==="kept"?"kept":wi===weeks.length-1?"pending":"lapsed";
+    const dec=step?decisionFor(a.d):null, status=!step?"same":dec==="approved"?"approved":dec==="kept"?"kept":wi===chk.length-1?"pending":"lapsed";
     const kBefore=k; if(status==="approved") k=prop;
-    out.push({d:a.d, kWin, kBefore, prop, status, kg:a.kg, fit:tr.fit, rate:tr.rate, n:tr.n, start:tr.start, left, wks, need, err, step, k, capped:left>0&&raw>PATH.paceMax,
+    out.push({d:a.d, kWin, kBefore, prop, status, why, walk, kg:a.kg, fit:tr.fit, rate:tr.rate, n:tr.n, start:tr.start, left, wks, need, err, step, k, capped:left>0&&raw>PATH.paceMax,
       eta:left>0&&tr.rate>0.05?addD(a.d, left/tr.rate*7):null, path:pathAt(a.d)});
   });
   _cal=out; _calKey=key; return out.slice();
@@ -1290,7 +1329,7 @@ function planQty(meals){ const sum=re=>meals.reduce((a,m)=>a+[...m.what.matchAll
 function planCard(d){ // where the trend is vs the path, what that asks for, and the plan per day type now
   const types=Object.keys(DIET), a=adjFor(d), st=calibrate(), cur=st.filter(x=>x.d<=d).pop();
   const rows=[["k","Calories","kcal"],["p","Protein","g"],["oats","Oats","g"],["pasta","Pasta (dry)","g"],["oil","Olive oil","g"],["nuts","Nuts + almonds","g"],["fruit","Fruit at 4 pm","pc"]];
-  const q=types.map(t=>{ const base=DIET[t].meals.map(m=>mealView(m)); return {t, b:planQty(base), n:planQty(applyAdj(base,a,t))}; });
+  const q=types.map(t=>{ const base=baseMeals(t,d); return {t, b:planQty(base), n:planQty(applyAdj(base,a,t))}; });
   const cell=(x,k)=>{ const b=x.b[k], n=x.n[k]; if(!b && !n) return `<span class="k">–</span>`; return b===n?`${n.toLocaleString()}`:`<span class="k">${b.toLocaleString()} →</span> <b>${n.toLocaleString()}</b>`; };
   const endTxt=fmtDate(PATH.end);
   let path;
@@ -1313,9 +1352,9 @@ function planCard(d){ // where the trend is vs the path, what that asks for, and
     <tbody>${rows.map(([k,l,u])=>`<tr><th>${esc(l)} <span class="k">${u}</span></th>${q.map(x=>`<td>${cell(x,k)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
     <p class="k" style="font-size:12px;margin:6px 0 0">Per full day, with chicken thigh. Re-aimed every Sunday from your weigh-in trend. Cuts come off oil and snack nuts first, then lunch pasta; protein and pre-serve carbs stay. Floor: ${PATH.floor.strength.toLocaleString()} kcal on training days.</p>${hist}`;
 }
-function dayMeals(type, rec, d){ const pr=(rec&&rec.prot)||{}; return applyAdj(DIET[type].meals.map(m=>mealView(m, pr[m.id])), adjFor(d||(rec&&rec.d)||today()), type); }
-function planDiff(kFrom, kTo){ // per day type: what moves between two plan levels
-  return Object.keys(DIET).map(t=>{ const base=DIET[t].meals.map(m=>mealView(m)), a=planQty(applyAdj(base,{k:kFrom},t)), b=planQty(applyAdj(base,{k:kTo},t));
+function dayMeals(type, rec, d){ const dd=d||(rec&&rec.d)||today(); return applyAdj(baseMeals(type, dd, rec&&rec.prot), adjFor(dd), type); }
+function planDiff(kFrom, kTo, d){ // per day type: what moves between two plan levels
+  return Object.keys(DIET).map(t=>{ const base=baseMeals(t,d), a=planQty(applyAdj(base,{k:kFrom},t)), b=planQty(applyAdj(base,{k:kTo},t));
     const ch=[["oats","oats"],["nuts","nuts, all day"],["fruit","4 pm fruit"],["pasta","pasta"],["oil","oil"]].filter(([k])=>a[k]!==b[k]).map(([k,l])=>k==="fruit"?`${b[k]>a[k]?"+":"−"}1 fruit at 4 pm`:`${l} ${a[k]} → ${b[k]} g`);
     return {t, k0:a.k, k1:b.k, ch}; }); }
 function weekHeadline(){ // the week's plan: insight + proposed change, waiting for approval; stays at the top until the next weigh-in
@@ -1330,7 +1369,7 @@ function weekHeadline(){ // the week's plan: insight + proposed change, waiting 
   const insight=`Trend <b>${fmt1(cur.fit)} kg</b> (scale ${fmt1(cur.kg)}): ${Math.abs(off)<0.05?"on the path":`<b>${fmt1(Math.abs(off))} kg ${off>0?"behind":"ahead of"}</b> the path`} to ${GOAL.kg} kg by ${esc(fmtDate(PATH.end))}. `
     +(cur.left<=0?"Goal reached: easing back toward maintenance. ":`${esc(pace(cur.rate).replace(/^./,c=>c.toUpperCase()))} kg/week vs <b>${f2(cur.need)}</b> needed. `)
     +(dLean!=null&&dLean<0?`Lean mass ${String(dLean).replace("-","−")} kg since last time${dLean<=-0.3?": eating a bit more protects it":""}. `:"");
-  const diffs=cur.step&&(cur.status==='pending'||cur.status==='approved')?planDiff(cur.kBefore, cur.prop):[];
+  const diffs=cur.step&&(cur.status==='pending'||cur.status==='approved')?planDiff(cur.kBefore, cur.prop, td):[];
   const diffHtml=diffs.length?`<ul class="rows wpdiff">${diffs.map(x=>`<li><span class="m">${esc(DIET[x.t].label)}</span><span class="r">${x.k0.toLocaleString()} → <b>${x.k1.toLocaleString()} kcal</b>${x.ch.length?` <span class="k">· ${esc(x.ch.join(", "))}</span>`:""}</span></li>`).join("")}</ul>`:"";
   const label={pending:"New plan to approve", approved:"This week’s plan", kept:"This week’s plan", same:"This week’s plan", lapsed:"This week’s plan"}[cur.status];
   const head={pending:`Proposed: <b>${kc(cur.step)} kcal/day</b> on every day until ${esc(fmtDate(nextSun))}.`,
@@ -1341,13 +1380,15 @@ function weekHeadline(){ // the week's plan: insight + proposed change, waiting 
   const btns={pending:`<div class="csvbar" style="margin-top:10px"><button class="save" type="button" data-plan="approved" data-pd="${cur.d}" style="margin:0">Approve new plan</button><button class="export" type="button" data-plan="kept" data-pd="${cur.d}" style="margin:0">Keep current plan</button></div>`,
     approved:`<button class="linkbtn" type="button" data-plan="undo" data-pd="${cur.d}">Undo approval</button>`,
     kept:`<button class="linkbtn" type="button" data-plan="approved" data-pd="${cur.d}">Approve it after all</button>`}[cur.status]||"";
+  const ph=td>=addD(PHASE.from,-7)?`<p class="sum" style="margin:6px 0"><span class="chip">${td>=PHASE.from?"Mid-Jan plan":"From Mon 14 Dec"}</span>−150 kcal/day from oil and lunch pasta, +20 g chicken at dinner, walk ${PHASE.steps} extra steps a day. Morning oats unchanged. Aim: <b>${PHASE.band[0]}–${PHASE.band[1]} kg/week</b> on the weekly average; lift weights stay the same.</p>`:"";
+  const rule=cur.d>=PHASE.rules?(cur.why?`<p class="sum" style="margin:6px 0">Why: ${esc(cur.why)}, so eat more to protect muscle.</p>`:cur.walk?`<p class="sum" style="margin:6px 0"><b>Under 0.35 kg/week two checks running:</b> add ~2,000 more steps a day before cutting food.</p>`:""):"";
   return `<section class="card weekplan ${cur.status}" id="weekplan"><div class="wptop"><span class="chip">${esc(label)}</span><span class="k">from your ${esc(fmtDate(cur.d))} weigh-in</span></div>
-    <p class="sum" style="margin:6px 0">${insight}</p><p class="sum" style="margin:6px 0">${head}</p>${diffHtml}${btns}${(due||stale)?dueTxt:""}</section>`;
+    <p class="sum" style="margin:6px 0">${insight}</p><p class="sum" style="margin:6px 0">${head}</p>${rule}${diffHtml}${btns}${ph}${(due||stale)?dueTxt:""}</section>`;
 }
 function renderDiet(){
   const td=today(); if(!dietDate) dietDate=td;
   const d=dietDate, rec=dayRec(d)||{}, type=dayPlanType(d), plan=DIET[type], meals=rec.meals||{}, hab=rec.habits||{};
-  const habits=HABITS[type==="fast"?"fast":"base"];
+  const habits=habitsFor(type,d);
   const pm=dayMeals(type, rec, d), eaten=pm.filter(m=>meals[m.id]), tot=pm.reduce((a,m)=>({k:a.k+m.k,p:a.p+m.p}),{k:0,p:0}), got=eaten.reduce((a,m)=>({k:a.k+m.k,p:a.p+m.p}),{k:0,p:0});
   const dn=parse(d).toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"});
   const isSun=parse(d).getDay()===0;
@@ -1369,7 +1410,7 @@ function renderDiet(){
   <section class="block"><div class="bhead"><h2>${esc(dn)}</h2><span class="bn">One diet plan per day</span></div>
     <div class="card planbox ${rec.locked?"locked":""}">
       <div class="plantitle"><span class="k">${rec.locked?"Submitted plan":rec.manual?"Your pick":"Auto plan"}</span><b>${esc(plan.full)}</b><span class="k">${tot.k.toLocaleString()} kcal · P ${tot.p} g</span></div>
-      ${(()=>{ const a=adjFor(d); if(!a.k) return ""; const base=DIET[type].meals.map(m=>mealView(m,(rec.prot||{})[m.id])).reduce((s,m)=>s+m.k,0), got=tot.k-base; return `<p class="sum" style="margin:4px 0 0"><span class="chip">Calibrated</span>${esc(kc(got))} kcal vs the base plan today, from your ${esc(fmtDate(a.d))} weigh-in.</p>`; })()}
+      ${(()=>{ const a=adjFor(d); if(!a.k) return ""; const base=baseMeals(type,d,rec.prot).reduce((s,m)=>s+m.k,0), got=tot.k-base; return `<p class="sum" style="margin:4px 0 0"><span class="chip">Calibrated</span>${esc(kc(got))} kcal vs the base plan today, from your ${esc(fmtDate(a.d))} weigh-in.</p>`; })()}
       <p class="sum">${rec.locked?`Submitted: meals are locked. The plan follows what you logged (${esc(autoWhy(d))}).`:rec.manual?"You picked this plan; it won’t change on its own. Tap Auto to let it follow your workouts.":`Picked from ${esc(autoWhy(d))}. It updates as you log workouts until you submit it.`}</p>
       ${rec.locked?"":`<div class="seg"><button data-dtype="auto" class="${rec.manual?"":"on"}">Auto</button>${Object.entries(DIET).map(([k,v])=>`<button data-dtype="${k}" class="${rec.manual===k?"on":""}">${esc(v.label)}</button>`).join("")}</div>`}
 
@@ -1429,7 +1470,7 @@ async function dietClick(e){
 function activitiesOn(dIso){ const m=iso(monday(parse(dIso))), di=(parse(dIso).getDay()+6)%7; return rowsFor(m,di,dIso).filter(x=>x.done && x.k!=="gym"); }
 function dietSummary(d){
   const r=dayRec(d); if(!r || (!Object.values(r.meals||{}).some(Boolean) && !Object.values(r.habits||{}).some(Boolean))) return null;
-  const type=dayPlanType(d), pl=DIET[type], meals=r.meals||{}, hab=r.habits||{}, hs=HABITS[type==="fast"?"fast":"base"];
+  const type=dayPlanType(d), pl=DIET[type], meals=r.meals||{}, hab=r.habits||{}, hs=habitsFor(type,d);
   const pmx=dayMeals(type, r, d), eaten=pmx.filter(m=>meals[m.id]), tk=pmx.reduce((a,m)=>a+m.k,0), tp=pmx.reduce((a,m)=>a+m.p,0);
   const k=eaten.reduce((a,m)=>a+m.k,0), pr=eaten.reduce((a,m)=>a+m.p,0), md=eaten.length, mt=pl.meals.length, rd=hs.filter(([h])=>hab[h]).length, rt=hs.length;
   const score=(md/mt+rd/rt)/2, verdict=score>=0.9?"On plan":score>=0.6?"Mostly":"Off plan";
