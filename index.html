@@ -1026,13 +1026,15 @@ function renderWeek(){
   <p class="daynote">Each day shows the plan. Tap a circle to mark it done, or add what you actually did. Strength days are filled in from the workout you log that date, labelled by focus.</p>${cards}`;
   if(m===iso(monday(parse(td)))){ const t=document.querySelector(".istoday"); if(t && !renderWeek.scrolled){ renderWeek.scrolled=true; setTimeout(()=>t.scrollIntoView({block:"start"}),50); } }
 }
-async function saveWeek(m,r){ r.u=Date.now(); logs[wkey(m)]=[r]; try{ await store.save(wkey(m)); }catch(err){} renderWeek(); }
+async function saveWeek(m,r,di){ r.u=Date.now(); logs[wkey(m)]=[r]; try{ await store.save(wkey(m)); }catch(err){}
+  if(di!=null && !isNaN(di)){ const d=addD(m,di), dr=dayRec(d); if(dr && dr.manual){ delete dr.manual; await saveDay(d,dr); } } // changing a day on the Week tab hands its diet back to Auto
+  renderWeek(); }
 async function weekClick(e){
   const nv=e.target.closest("[data-wnav]"); if(nv){ const d=parse(weekStart); d.setDate(d.getDate()+7*(+nv.dataset.wnav)); weekStart=iso(d); renderWeek(); return; }
   const rm=e.target.closest("[data-wrm]"); if(rm){ const [di,ix]=rm.dataset.wrm.split("-").map(Number), r=weekRec(weekStart); (r.extra[di]||[]).splice(ix,1);
-    const nd={}; Object.entries(r.done).forEach(([k,v])=>{ const mm=/^(\d+)-x(\d+)$/.exec(k); if(!mm||+mm[1]!==di) nd[k]=v; else if(+mm[2]<ix) nd[k]=v; else if(+mm[2]>ix) nd[mm[1]+"-x"+(+mm[2]-1)]=v; }); r.done=nd; await saveWeek(weekStart,r); return; }
-  const sk=e.target.closest("[data-wskip]"); if(sk){ const r=weekRec(weekStart); r.skip=r.skip||{}; r.skip[sk.dataset.wskip]=true; delete r.done[sk.dataset.wskip]; await saveWeek(weekStart,r); return; }
-  const us=e.target.closest("[data-wunskip]"); if(us){ const r=weekRec(weekStart); if(r.skip) delete r.skip[us.dataset.wunskip]; await saveWeek(weekStart,r); return; }
+    const nd={}; Object.entries(r.done).forEach(([k,v])=>{ const mm=/^(\d+)-x(\d+)$/.exec(k); if(!mm||+mm[1]!==di) nd[k]=v; else if(+mm[2]<ix) nd[k]=v; else if(+mm[2]>ix) nd[mm[1]+"-x"+(+mm[2]-1)]=v; }); r.done=nd; await saveWeek(weekStart,r,di); return; }
+  const sk=e.target.closest("[data-wskip]"); if(sk){ const r=weekRec(weekStart); r.skip=r.skip||{}; r.skip[sk.dataset.wskip]=true; delete r.done[sk.dataset.wskip]; await saveWeek(weekStart,r,parseInt(sk.dataset.wskip)); return; }
+  const us=e.target.closest("[data-wunskip]"); if(us){ const r=weekRec(weekStart); if(r.skip) delete r.skip[us.dataset.wunskip]; await saveWeek(weekStart,r,parseInt(us.dataset.wunskip)); return; }
   const dg=e.target.closest("[data-wdelgym]"); if(dg){ await deleteGymDay(dg.dataset.wdelgym); return; }
   const wc=e.target.closest("[data-wcsv]"); if(wc){ const di=(parse(wc.dataset.wcsv).getDay()+6)%7, plan=(WEEK[di].items.find(i=>i.k==="gym")||{}).plan; pickCSV(wc.dataset.wcsv, plan||"day1"); return; }
   const tk=e.target.closest("[data-wk]"); if(!tk) return;
@@ -1055,7 +1057,7 @@ async function weekAdd(sel){
     if(!c||c==="x") return;
     if(c==="csv"){ pickCSV(iso(dt), ACTS[v].day); return; }
     if(c==="log"){ location.hash="#log-"+ACTS[v].day; setTimeout(()=>{ const de=document.querySelector("[data-sd]"); if(de){ de.value=iso(dt); de.dispatchEvent(new Event("input",{bubbles:true})); } },50); return; } }
-  (r.extra[di] ||= []).push(v); r.done[di+"-x"+(r.extra[di].length-1)]=true; await saveWeek(weekStart,r);
+  (r.extra[di] ||= []).push(v); r.done[di+"-x"+(r.extra[di].length-1)]=true; await saveWeek(weekStart,r,di);
 }
 
 /* ---------- diet ---------- */
